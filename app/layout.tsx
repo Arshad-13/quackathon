@@ -8,11 +8,21 @@ import "./globals.css";
 import { Workspace } from "./components/Workspace";
 
 export const metadata: Metadata = {
- title:"FactLock",description:"Check the assumptions behind your plan and see what needs attention."
+  title: "FactLock",
+  description: "Check the assumptions behind your plan and see what needs attention.",
 };
-export default function Layout({children}:{children:ReactNode}){
-return <html lang="en" suppressHydrationWarning><body>
-<script dangerouslySetInnerHTML={{__html:"try{if(localStorage.getItem('factlock.theme')==='light')document.documentElement.dataset.theme='light'}catch{}"}}/>
-<Workspace>{children}</Workspace>
-</body></html>
+export default function Layout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(localStorage.getItem('factlock.theme')==='light')document.documentElement.dataset.theme='light'}catch{}",
+          }}
+        />
+        <Workspace>{children}</Workspace>
+      </body>
+    </html>
+  );
 }
