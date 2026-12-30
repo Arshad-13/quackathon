@@ -7,13 +7,27 @@ type Work = Record<string, unknown>;
 const isObject = (value: unknown): value is Work =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** People paste links and "doi:" prefixes. DOIs ignore letter case. */
-const cleanDoi = (value: string | undefined) =>
-  (value ?? "")
-    .trim()
-    .replace(/^(https?:\/\/(dx\.)?doi\.org\/|doi:)/i, "")
-    .trim()
-    .toLowerCase();
+const LINK = /^https?:\/\/((dx|www)\.)?doi\.org\//i;
+
+/** People paste links, "doi:" prefixes and the punctuation that followed. DOIs ignore letter case. */
+function cleanDoi(value: string | undefined): string {
+  let doi = (value ?? "").trim();
+  // In a link, "?" and "#" start something else, and some characters arrive as %-codes.
+  if (LINK.test(doi)) doi = decode(doi.replace(LINK, "").replace(/[?#].*/, ""));
+  else doi = doi.replace(/^doi:/i, "");
+  return doi.trim().replace(/[.,;:]+$/, "").toLowerCase();
+}
+
+// OpenAlex writes exact DOIs as links, so a "#" or a final "." there is part of the DOI.
+const openAlexDoi = (link: string) => link.replace(LINK, "").toLowerCase();
+
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
 
 export const paperStatus: Checker = {
   type: "paper_status",
@@ -58,7 +72,7 @@ function findWorks(answer: unknown, doi: string): Work[] {
   if (!Array.isArray(results)) throw new CheckProblem("OpenAlex sent an answer we couldn't read");
   const matches = results
     .filter(isObject)
-    .filter((work) => typeof work.doi === "string" && cleanDoi(work.doi) === doi);
+    .filter((work) => typeof work.doi === "string" && openAlexDoi(work.doi) === doi);
   if (matches.length === 0) throw new CheckProblem("OpenAlex has no paper with this DOI");
   return matches;
 }

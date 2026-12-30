@@ -3,6 +3,8 @@ import { CheckProblem, type Checker, type Reading, type Tools } from "../types.t
 
 const OSV_ROUTE = "osv:post:/v1/query";
 const PAGE_ROUTE = "firecrawl:post:/scrape";
+const PAGE_WAIT_MS = 15_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // What deps.dev calls each registry. The keys are OSV's spellings, which are also the field's options.
 const SYSTEMS: Record<string, string> = {
@@ -17,7 +19,7 @@ const REGISTRIES = Object.keys(SYSTEMS);
 
 type Package = { ecosystem: string; name: string; version: string };
 /** What the deps.dev page says. `advisories` is missing when the page does not list them. */
-type Listing = { exists: false } | { exists: true; advisories?: number };
+type Listing = { exists: false } | { exists: true; advisories?: number; fresh: boolean };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,6 +41,8 @@ export const packageSecurity: Checker = {
     const version = (input.version ?? "").trim();
     if (!registry(input.ecosystem)) return `Choose a package registry: ${REGISTRIES.join(", ")}`;
     if (!name || /\s/.test(name)) return "Enter the package name, without spaces";
+    // In the deps.dev address these mean "this folder" and "the one above", not a package.
+    if (name === "." || name === "..") return 'A package can\'t be named "." or ".."';
     // A range or "latest" names many versions, and we can only vouch for one.
     if (!/^v?\d[^\s*^~<>=|,]*$/.test(version) || /\.x(\.|$)/i.test(version))
       return "Enter one exact version, such as 4.17.21";
@@ -53,7 +57,11 @@ export const packageSecurity: Checker = {
       version: (input.version ?? "").trim().replace(/^v/, ""),
     };
     // OSV gives the same empty answer for a safe package and a missing one, so we look it up as well.
-    const [osv, page] = await Promise.allSettled([askOsv(pkg, tools), askDepsDev(pkg, tools)]);
+    const [osv, page] = await Promise.allSettled([
+      askOsv(pkg, tools),
+      // A page that never answers must not hide what OSV found.
+      within(PAGE_WAIT_MS, askDepsDev(pkg, tools)),
+    ]);
     return judge(pkg, osv, page);
   },
 };
@@ -77,9 +85,10 @@ function judge(
   if (!page.value.exists)
     throw new CheckProblem(`${pkg.ecosystem} has no package ${pkg.name} with version ${pkg.version}`);
 
-  const { advisories } = page.value;
+  const { advisories, fresh } = page.value;
   if (osv.status === "rejected") {
-    if (advisories === undefined) throw osv.reason;
+    // An old copy of the page may not know about newer advisories.
+    if (advisories === undefined || !fresh) throw osv.reason;
     const path = [SYSTEMS[pkg.ecosystem], pkg.name, depsVersion(pkg)].map(encodeURIComponent).join("/");
     return reading(pkg, advisories, { name: "deps.dev", url: `https://deps.dev/${path}` });
   }
@@ -97,7 +106,8 @@ async function askOsv({ ecosystem, name, version }: Package, tools: Tools): Prom
   });
   const unreadable = new CheckProblem("OSV sent an answer we couldn't read");
   if (!isObject(answer)) throw unreadable;
-  const vulns = answer.vulns === undefined ? [] : answer.vulns;
+  // Only {} means "none known". Anything else without a list is an error message of some kind.
+  const vulns = answer.vulns === undefined && Object.keys(answer).length === 0 ? [] : answer.vulns;
   if (!Array.isArray(vulns) || !vulns.every(isObject)) throw unreadable;
   const count = vulns.filter((entry) => !entry.withdrawn).length;
   // More pages may hold some, so an empty first page proves nothing.
@@ -119,10 +129,33 @@ async function askDepsDev(pkg: Package, tools: Tools): Promise<Listing> {
     backupRouteIds: [PAGE_ROUTE],
     request: { body: { url, formats: ["rawHtml"], onlyMainContent: false } },
   });
-  return readListing(answer);
+  return readListing(answer, pkg);
 }
 
-function readListing(answer: unknown): Listing {
+/** Fails if the promise takes too long. The timer is always cleared. */
+async function within<T>(ms: number, promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CheckProblem("The deps.dev page took too long")), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// deps.dev rewrites names (Django becomes django), so compare them loosely.
+const loose = (value: unknown) =>
+  typeof value === "string" ? value.toLowerCase().replace(/[-_.]+/g, "-") : undefined;
+
+// Firecrawl may answer from its cache.
+function isFresh({ cacheState, cachedAt }: Record<string, unknown>): boolean {
+  if (cacheState !== "hit") return true;
+  return typeof cachedAt === "string" && Date.now() - Date.parse(cachedAt) <= DAY_MS;
+}
+
+function readListing(answer: unknown, pkg: Package): Listing {
   const unreadable = new CheckProblem("The deps.dev page couldn't be read");
   const data = isObject(answer) ? answer.data : undefined;
   if (!isObject(data) || !isObject(data.metadata)) throw unreadable;
@@ -135,8 +168,15 @@ function readListing(answer: unknown): Listing {
     throw unreadable;
   }
   if (!isObject(details) || !isObject(details.versionKey)) throw unreadable;
+  // The page must be about our package. Versions are rewritten too (2.0 becomes 2.0.0), so we skip them.
+  const { system, name } = details.versionKey;
+  if (loose(system) !== loose(SYSTEMS[pkg.ecosystem]) || loose(name) !== loose(pkg.name)) throw unreadable;
   const { advisoryKeys } = details;
-  return { exists: true, advisories: Array.isArray(advisoryKeys) ? advisoryKeys.length : undefined };
+  return {
+    exists: true,
+    advisories: Array.isArray(advisoryKeys) ? advisoryKeys.length : undefined,
+    fresh: isFresh(data.metadata),
+  };
 }
 
 function fromOsv(pkg: Package, count: number): Reading {

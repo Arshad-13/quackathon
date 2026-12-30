@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { exchangeRate } from "../../src/checkers/exchange-rate.ts";
 import { RouterError } from "../../src/router.ts";
 import { loadSample } from "../../src/samples/load.ts";
@@ -8,6 +8,10 @@ import { CheckProblem, type Step, type Tools } from "../../src/types.ts";
 const main = loadSample("exchange-rate");
 const backup = loadSample("exchange-rate-backup");
 const input = { base: "USD", quote: "INR" };
+const sampleDate = (main.body as { date: string }).date;
+
+/** Pretends it is the day the sample was saved, so that its rate stays recent. */
+const onSampleDay = (t: TestContext) => t.mock.timers.enable({ apis: ["Date"], now: Date.parse(sampleDate) });
 
 function fake(answer: unknown) {
   const steps: Step[] = [];
@@ -21,7 +25,8 @@ function fake(answer: unknown) {
   return { steps, tools };
 }
 
-test("reads the rate from either route", async () => {
+test("reads the rate from either route", async (t) => {
+  onSampleDay(t);
   const { rate, date } = main.body as { rate: number; date: string };
   assert.deepEqual(await exchangeRate.read(input, fake(main.body).tools), {
     actual: rate,
@@ -33,7 +38,8 @@ test("reads the rate from either route", async () => {
   assert.equal((await exchangeRate.read(input, fake(backup.body).tools)).actual, entry.rate);
 });
 
-test("sends the saved requests, with cleaned codes, and accepts only its routes", async () => {
+test("sends the saved requests, with cleaned codes, and accepts only its routes", async (t) => {
+  onSampleDay(t);
   const { steps, tools } = fake(main.body);
   await exchangeRate.read({ base: " usd ", quote: "inr " }, tools);
   const [step] = steps;
@@ -46,8 +52,9 @@ test("sends the saved requests, with cleaned codes, and accepts only its routes"
   assert.ok(!step.accept("frankfurter:get:/currencies"));
 });
 
-test("refuses empty and badly formed answers", async () => {
-  const good = { base: "USD", quote: "INR", rate: 90 };
+test("refuses empty and badly formed answers", async (t) => {
+  onSampleDay(t);
+  const good = { base: "USD", quote: "INR", rate: 90, date: sampleDate };
   const answers = [
     null,
     "90",
@@ -63,6 +70,18 @@ test("refuses empty and badly formed answers", async () => {
   ];
   for (const answer of answers)
     await assert.rejects(exchangeRate.read(input, fake(answer).tools), CheckProblem, JSON.stringify(answer));
+});
+
+test("refuses a rate that is old or has no date", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T23:00:00Z") });
+  const entry = { base: "USD", quote: "INR", rate: 90 };
+  for (const date of [undefined, null, 20261230, "yesterday", "2026-12-30T00:00:00Z", "2026-13-01", "2026-12-19"])
+    await assert.rejects(
+      exchangeRate.read(input, fake({ ...entry, date }).tools),
+      { name: "CheckProblem", message: "Frankfurter has no recent rate for USD to INR" },
+      String(date),
+    );
+  assert.equal((await exchangeRate.read(input, fake({ ...entry, date: "2026-12-20" }).tools)).actual, 90);
 });
 
 test("an unknown currency is explained, and other errors pass through", async () => {

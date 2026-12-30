@@ -3,6 +3,9 @@ import { CheckProblem, type Checker } from "../types.ts";
 
 // Both take the same request, so either one can stand in for the other.
 const ROUTES = ["frankfurter:get:/rate/{base}/{quote}", "frankfurter:get:/rates"];
+// Weekends and holidays leave gaps of a few days.
+const MAX_AGE_DAYS = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const code = (value: string | undefined) => (value ?? "").trim().toUpperCase();
 
@@ -44,18 +47,27 @@ export const exchangeRate: Checker = {
       actual: rate,
       unit: quote,
       source: { name: "Frankfurter", url: "https://frankfurter.dev" },
-      matched: `1 ${base} in ${quote}${typeof date === "string" ? ` on ${date}` : ""}`,
+      matched: `1 ${base} in ${quote} on ${date}`,
     };
   },
 };
 
 /** One route answers a single entry, the other a list of them. The pair must be the one we asked for. */
-function findRate(answer: unknown, base: string, quote: string): { rate: number; date: unknown } {
+function findRate(answer: unknown, base: string, quote: string): { rate: number; date: string } {
+  let stale = false;
   for (const entry of Array.isArray(answer) ? answer : [answer]) {
     if (typeof entry !== "object" || entry === null) continue;
     const { rate, date } = entry;
     if (entry.base !== base || entry.quote !== quote) continue;
-    if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) return { rate, date };
+    if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) continue;
+    if (isRecent(date)) return { rate, date };
+    stale = true;
   }
-  throw new CheckProblem(`Frankfurter sent no usable rate for ${base} to ${quote}`);
+  throw new CheckProblem(`Frankfurter ${stale ? "has no recent" : "sent no usable"} rate for ${base} to ${quote}`);
+}
+
+function isRecent(date: unknown): date is string {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const day = Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+  return Math.floor(Date.now() / DAY_MS) - day <= MAX_AGE_DAYS;
 }

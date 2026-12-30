@@ -44,6 +44,11 @@ test("sends the saved request for every way of writing a DOI", async () => {
     "https://doi.org/10.1038/nature14539",
     "HTTP://DX.DOI.ORG/10.1038/nature14539",
     "DOI: 10.1038/nature14539",
+    "https://www.doi.org/10.1038/nature14539",
+    "https://doi.org/10.1038/nature14539?utm=x#top",
+    "https://doi.org/10.1038%2Fnature14539",
+    "10.1038/nature14539.",
+    "doi:10.1038/nature14539,;:",
   ];
   for (const doi of forms) {
     const { steps, tools } = fake(ok.body);
@@ -55,6 +60,19 @@ test("sends the saved request for every way of writing a DOI", async () => {
     assert.ok(steps[0].accept(ok.routeId));
     assert.ok(!steps[0].accept("openalex:get:/authors"));
   }
+});
+
+test("a broken %-code in a link is kept, not thrown", async () => {
+  const { steps, tools } = fake({ results: [{ ...record, doi: "https://doi.org/10.1038/a%zz" }] });
+  await paperStatus.read({ doi: "https://doi.org/10.1038/a%zz" }, tools);
+  assert.equal(steps[0].request.query?.filter, "doi:10.1038/a%zz");
+  assert.match(paperStatus.validate({ doi: "https://doi.org/10.1038/a%2Cb" }) ?? "", /contains/);
+});
+
+test('a DOI ending in "2-#" matches its OpenAlex link', async () => {
+  const doi = "10.1002/(sici)1096-8644(199811)107:3<279::aid-ajpa4>3.0.co;2-#";
+  const answer = { results: [{ doi: `https://doi.org/${doi}`, is_retracted: true }] };
+  assert.equal((await paperStatus.read({ doi }, fake(answer).tools)).actual, true);
 });
 
 test("a DOI that OpenAlex does not have gives no answer", async () => {
