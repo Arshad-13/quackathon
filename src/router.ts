@@ -40,6 +40,15 @@ export type RouterEvent = {
   message?: string;
 };
 
+export type CallOptions = {
+  /** Hears about each attempt of this call only. */
+  onEvent?: (event: RouterEvent) => void;
+  /** Stops the call, and any retries. */
+  signal?: AbortSignal;
+};
+
+export type FoundRoute = { routeId: string; service: string };
+
 export class RouterError extends Error {
   kind: ErrorKind;
   label: string;
@@ -103,15 +112,36 @@ export class Router {
     const args = JSON.stringify({ limit: 5, ...options });
     const code = `async () => produck.search(${JSON.stringify(query)}, ${args})`;
     const label = `search:${options.provider ?? "services"}`;
-    return this.#withRetries(label, true, async () => {
+    return this.#withRetries(label, true, {}, async () => {
       const result = await this.#tool("search", code, label);
       if (!isObject(result)) throw new RouterError("router", label, "Search returned no result");
       return result;
     });
   }
 
+  /** Describe a need in words and get the routes we can use for it, best service first. */
+  async findRoutes(need: string, options: CallOptions = {}): Promise<FoundRoute[]> {
+    const code = `async () => {
+      const need = ${JSON.stringify(need)};
+      const { providers } = await produck.search(need, { limit: 5 });
+      const lists = await Promise.all(providers.map(async ({ id }) => {
+        const { candidates } = await produck.search(need, { provider: id, limit: 5 });
+        return (candidates ?? [])
+          .filter((route) => route.auth_status !== "connect_required")
+          .map((route) => ({ routeId: route.routeId, service: id }));
+      }));
+      return lists.flat();
+    }`;
+    const label = "search:routes";
+    return this.#withRetries(label, true, options, async () => {
+      const result = await this.#tool("search", code, label, options.signal);
+      if (!Array.isArray(result)) throw new RouterError("router", label, "Search returned no routes");
+      return result.filter((item): item is FoundRoute => isObject(item) && typeof item.routeId === "string");
+    });
+  }
+
   /** Call one API route. Throws a RouterError unless the service answered 2xx. */
-  async call<T = unknown>(request: CallRequest): Promise<CallResult<T>> {
+  async call<T = unknown>(request: CallRequest, options: CallOptions = {}): Promise<CallResult<T>> {
     const { routeId } = request;
     const payload = {
       route_id: routeId,
@@ -123,9 +153,9 @@ export class Router {
     const code = `async () => produck.call(${JSON.stringify(payload)})`;
     const repeatable = request.idempotent ?? /^[^:]+:get:/.test(routeId);
     let attempts = 0;
-    return this.#withRetries(routeId, repeatable, async () => {
+    return this.#withRetries(routeId, repeatable, options, async () => {
       attempts += 1;
-      const answer = await this.#tool("execute", code, routeId);
+      const answer = await this.#tool("execute", code, routeId, options.signal);
       // Without a status, the router stopped the call before it reached the service.
       if (!isObject(answer) || typeof answer.status !== "number") throw refusal(routeId, answer);
       if (answer.status < 200 || answer.status > 299) throw serviceError(routeId, answer);
@@ -157,19 +187,28 @@ export class Router {
     throw new RouterError("upstream", "callFirst", `Every source failed: ${reasons || "none given"}`);
   }
 
-  async #withRetries<T>(label: string, repeatable: boolean, run: () => Promise<T>): Promise<T> {
+  async #withRetries<T>(
+    label: string,
+    repeatable: boolean,
+    { onEvent, signal }: CallOptions,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const report = (event: RouterEvent) => {
+      this.#onEvent(event);
+      onEvent?.(event);
+    };
     for (let attempt = 1; ; attempt += 1) {
       const started = Date.now();
       try {
         const value = await run();
-        this.#onEvent({ label, attempt, ms: Date.now() - started, outcome: "ok" });
+        report({ label, attempt, ms: Date.now() - started, outcome: "ok" });
         return value;
       } catch (caught) {
         const error =
           caught instanceof RouterError ? caught : new RouterError("router", label, String(caught));
         error.attempts = attempt;
-        const again = attempt < this.#maxAttempts && error.retryable && repeatable;
-        this.#onEvent({
+        const again = attempt < this.#maxAttempts && error.retryable && repeatable && !signal?.aborted;
+        report({
           label,
           attempt,
           ms: Date.now() - started,
@@ -180,11 +219,18 @@ export class Router {
         if (!again) throw error;
         const backoff = 400 * 2 ** (attempt - 1) * (0.75 + Math.random() / 2);
         await this.#sleep(Math.min(error.retryAfterMs ?? backoff, 10_000));
+        if (signal?.aborted) throw error;
       }
     }
   }
 
-  async #tool(name: "search" | "execute", code: string, label: string): Promise<unknown> {
+  async #tool(
+    name: "search" | "execute",
+    code: string,
+    label: string,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const timeout = AbortSignal.timeout(this.#timeoutMs);
     let response: Response;
     let text: string;
     try {
@@ -201,7 +247,7 @@ export class Router {
           method: "tools/call",
           params: { name, arguments: { code } },
         }),
-        signal: AbortSignal.timeout(this.#timeoutMs),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       text = await response.text();
     } catch (error) {
