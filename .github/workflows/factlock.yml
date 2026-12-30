@@ -1,0 +1,73 @@
+name: FactLock daily checks
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [factlock.json]
+
+permissions: {}
+
+concurrency:
+  group: factlock-daily-report
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Check the monitored plan
+        id: verify
+        shell: bash
+        env:
+          PRODUCK_API_KEY: ${{ secrets.PRODUCK_API_KEY }}
+        run: |
+          status=0
+          report="$RUNNER_TEMP/factlock-results.json"
+          node src/cli.ts check factlock.json --json > "$report" 2>/dev/null || status=$?
+          case "$status" in
+            0|1)
+              test -s "$report"
+              unchecked=$(jq -er '.results | map(select(. == "unchecked")) | length' "$report")
+              if (( unchecked > 0 )); then
+                echo "::warning::$unchecked assumption(s) could not be checked."
+              fi
+              printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
+              ;;
+            2) echo "::error::factlock.json is missing or invalid."; exit 2 ;;
+            3) echo "::error::FactLock could not complete the checks."; exit 3 ;;
+            *) exit "$status" ;;
+          esac
+      - name: Save the latest report
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          report=factlock-results.json
+          content=$(base64 -w 0 "$RUNNER_TEMP/$report")
+          fields=(-f "message=chore: update FactLock results" -f "branch=main" -f "content=$content")
+          if previous=$(git rev-parse --verify "HEAD:$report" 2>/dev/null); then
+            fields+=(-f "sha=$previous")
+          fi
+          gh api --hostname github.com --method PUT "repos/$GITHUB_REPOSITORY/contents/$report" "${fields[@]}" --silent
+      - name: Fail for broken assumptions
+        if: steps.verify.outputs.status == '1'
+        shell: bash
+        run: |
+          echo "Broken assumptions were found. The report has been saved."
+          exit 1
