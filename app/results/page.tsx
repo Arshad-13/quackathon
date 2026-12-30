@@ -6,14 +6,25 @@ import { loadPlan } from "../../src/plan/store.ts";
 import type { PlanReport } from "../../src/types.ts";
 import { useIsland } from "../components/Workspace";
 import { Report } from "../components/results/Report";
+import { dateText } from "../components/results/Evidence";
+import {
+  DRAFT_KEY,
+  REPORT_KEY,
+  draftDiffers,
+  failureText,
+  forgetReport,
+  requestReport,
+  reusableReport,
+  storedReport,
+} from "../components/results/check.ts";
 import s from "../components/results/report.module.css";
 
 export default function Results() {
   const { setActivity } = useIsland();
-  const [report, setReport] = useState<PlanReport>(),
-    [previous, setPrevious] = useState<PlanReport>();
+  const [{ report, previous }, setReports] = useState<{ report?: PlanReport; previous?: PlanReport }>({});
   const [busy, setBusy] = useState(true),
     [error, setError] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const check = useCallback(async () => {
     request.current?.abort();
@@ -28,31 +39,52 @@ export default function Results() {
         return;
       }
       window.dispatchEvent(new Event("scan"));
-      const response = await fetch("/api/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(plan),
-        signal: AbortSignal.any([current.signal, AbortSignal.timeout(65000)]),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to check this plan.");
+      const signal = AbortSignal.any([current.signal, AbortSignal.timeout(65000)]);
+      const data = await requestReport(plan, signal);
       if (!current.signal.aborted) {
-        setReport(data);
+        setReports((old) => ({ report: data, previous: old.report }));
+        try {
+          forgetReport();
+          sessionStorage.setItem(REPORT_KEY, storedReport(plan, data));
+        } catch {}
         window.dispatchEvent(new Event("verified"));
       }
     } catch (e) {
-      if (!current.signal.aborted) setError(e instanceof Error ? e.message : "Check failed. Try again.");
+      if (!current.signal.aborted) {
+        // Reopening the page must check again, not show the old report as if nothing had failed.
+        forgetReport();
+        setError(failureText(e));
+      }
     } finally {
       if (!current.signal.aborted) setBusy(false);
     }
   }, []);
   useEffect(() => {
-    const timer = setTimeout(check, 0);
+    const timer = setTimeout(() => {
+      let stored: PlanReport | undefined;
+      try {
+        const plan = loadPlan();
+        if (plan) stored = reusableReport(sessionStorage.getItem(REPORT_KEY), plan, Date.now());
+      } catch {}
+      if (!stored) return void check();
+      setReports({ report: stored });
+      setBusy(false);
+    }, 0);
     return () => {
       clearTimeout(timer);
       request.current?.abort();
     };
   }, [check]);
+  useEffect(() => {
+    function read() {
+      try {
+        setDraft(localStorage.getItem(DRAFT_KEY));
+      } catch {}
+    }
+    read();
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
+  }, []);
   useEffect(() => {
     if (busy) setActivity(<span className={s.busy}>Checking…</span>);
     return () => setActivity(null);
@@ -63,13 +95,7 @@ export default function Results() {
         <Link href="/build">
           <ArrowLeft /> Edit plan
         </Link>
-        <button
-          disabled={busy}
-          onClick={() => {
-            setPrevious(report);
-            void check();
-          }}
-        >
+        <button disabled={busy} onClick={() => void check()}>
           <RefreshCw /> Check again
         </button>
       </div>
@@ -84,13 +110,20 @@ export default function Results() {
             <div role="alert" className={s.blank}>
               <img src="/pip.svg" width="110" alt="Pip the brass inspector" />
               <h2>{error}</h2>
-              {report && <p>Showing the previous report.</p>}
+              {report && <p>Showing the report from {dateText(report.checkedAt)}.</p>}
               <Link className="secondary" href="/build">
                 Open builder
               </Link>
             </div>
           )}
-          {report && <Report report={report} previous={previous} />}
+          {report && (
+            <Report
+              report={report}
+              previous={previous}
+              stale={!!error}
+              edited={draftDiffers(draft, report.plan)}
+            />
+          )}
         </>
       )}
     </div>

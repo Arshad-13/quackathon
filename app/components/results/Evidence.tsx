@@ -2,12 +2,14 @@ import type { Assumption, CheckResult, Value } from "../../../src/types.ts";
 import { checkers } from "../../../src/checkers/index.ts";
 import { Badge, CheckIcon } from "../checks";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { shown } from "./reading.ts";
 import s from "./report.module.css";
 
-function valueText(value: Value | undefined, unit?: string) {
+function valueText(value: Value | undefined, limit: Value, unit?: string) {
   if (value === undefined) return "Unavailable";
   if (typeof value === "boolean") return value ? "Retracted" : "Not retracted";
-  return String(value) + (unit ? " " + unit : "");
+  const text = typeof value === "number" ? shown(value, limit) : value;
+  return String(text) + (unit ? " " + unit : "");
 }
 export function dateText(iso: string) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -16,6 +18,7 @@ export function Evidence({
   a,
   r,
   previous,
+  checkedLimit,
   open,
   toggle,
   simulate,
@@ -25,6 +28,8 @@ export function Evidence({
   a: Assumption;
   r: CheckResult;
   previous?: CheckResult;
+  /** The plan's own limit, which the previous reading was judged by, even during a trial. */
+  checkedLimit: Value;
   open: boolean;
   toggle: () => void;
   simulate: (v: number) => void;
@@ -51,7 +56,7 @@ export function Evidence({
         </span>
         <span>
           <small>Reading</small>
-          {valueText(r.actual, r.unit)}
+          {valueText(r.actual, limit, r.unit)}
         </span>
         <span>
           <small>{changed ? "Trial limit" : "Limit"}</small>
@@ -67,7 +72,7 @@ export function Evidence({
           className={s.scale}
           data-status={r.status}
           data-type={a.type}
-          aria-label={"Reading " + actual + " against " + bound}
+          aria-label={"Reading " + shown(actual, bound) + " against " + bound}
         >
           <span style={{ width: position(actual) }} />
           <i style={{ left: position(bound) }} />
@@ -84,7 +89,8 @@ export function Evidence({
         <small>{dateText(r.checkedAt)}</small>
         {previous && (
           <small>
-            Previous reading · {valueText(previous.actual, previous.unit)} <Badge status={previous.status} />
+            Previous reading · {valueText(previous.actual, checkedLimit, previous.unit)}{" "}
+            <Badge status={previous.status} />
           </small>
         )}
       </div>

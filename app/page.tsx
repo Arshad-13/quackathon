@@ -12,12 +12,12 @@ import styles from "./home.module.css";
 const copy = [
   "$1 costs at most ₹86",
   "No known issues in lodash 4.17.21",
-  "The study is still valid",
+  "The study has not been retracted",
   "The supplier is active",
   "At most 10 mm of rain in Pune",
   "Mumbai to Pune within 150 km",
 ];
-const values = ["₹93.50", "2 found", "On record", "Timed out", "0 mm", "141.7 km"];
+const values = ["₹93.50", "2 found", "Not retracted", "Timed out", "0 mm", "141.7 km"];
 export default function Home() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [index, setIndex] = useState(0),
@@ -113,7 +113,7 @@ export default function Home() {
               <ChevronLeft />
             </button>
             <div key={index}>
-              <span className="label">Pip’s examples / {index + 1} of 6</span>
+              <span className="label">Sample readings / {index + 1} of 6</span>
               <strong>
                 <Link
                   href={"/build?check=" + index}

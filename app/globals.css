@@ -199,6 +199,14 @@ input[type="checkbox"] {
   height: 18px;
   flex: none;
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .error {
   color: var(--broken);
   padding: 12px 0;

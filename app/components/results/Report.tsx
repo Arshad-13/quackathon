@@ -19,7 +19,7 @@ function preview(report: PlanReport, limits: Map<string, number>) {
   );
   const results = report.results.map((r, i): CheckResult => {
     const bound = limits.get(r.assumptionId);
-    if (bound === undefined || typeof r.actual !== "number") return r;
+    if (bound === undefined || r.status === "unchecked" || typeof r.actual !== "number") return r;
     const max = assumptions[i].limit.op === "<=";
     const outside = max ? r.actual > bound : r.actual < bound;
     const close = max && bound > 0 && r.actual / bound >= 0.9 - 1e-9;
@@ -28,7 +28,17 @@ function preview(report: PlanReport, limits: Map<string, number>) {
   const plan = { ...report.plan, assumptions };
   return { ...report, plan, results, affected: findAffected(plan, results) };
 }
-export function Report({ report, previous }: { report: PlanReport; previous?: PlanReport }) {
+export function Report({
+  report,
+  previous,
+  stale,
+  edited,
+}: {
+  report: PlanReport;
+  previous?: PlanReport;
+  stale?: boolean;
+  edited?: boolean;
+}) {
   const { setActivity } = useIsland();
   const [filter, setFilter] = useState<Status>(),
     [open, setOpen] = useState(""),
@@ -44,6 +54,7 @@ export function Report({ report, previous }: { report: PlanReport; previous?: Pl
   );
   const demo = report.checkedAt === sampleReport.checkedAt;
   const current = JSON.stringify(previous?.plan) === JSON.stringify(report.plan);
+  const previewing = limits.size > 0;
   const verdict = counts.broken
     ? "Review needed"
     : counts.unchecked
@@ -57,7 +68,7 @@ export function Report({ report, previous }: { report: PlanReport; previous?: Pl
         {statuses.map((status) => (
           <button
             key={status}
-            aria-label={STATUS_WORDS[status] + " filter"}
+            aria-label={counts[status] + " " + STATUS_WORDS[status] + ", filter"}
             aria-pressed={filter === status}
             onClick={() => {
               setFilter((f) => (f === status ? undefined : status));
@@ -87,7 +98,8 @@ export function Report({ report, previous }: { report: PlanReport; previous?: Pl
       <header className="row">
         <div>
           <span className="label">
-            {demo ? "Sample report" : "Verification report"} / {dateText(report.checkedAt)}
+            {previewing ? "Scenario preview" : demo ? "Sample report" : "Verification report"} /{" "}
+            {dateText(report.checkedAt)}
           </span>
           <h1>{plan.name}</h1>
           <p>
@@ -95,14 +107,20 @@ export function Report({ report, previous }: { report: PlanReport; previous?: Pl
             {affectedCount === 1 ? "part" : "parts"} affected
           </p>
         </div>
-        <div className={s.seal}>{verdict}</div>
+        <div className={s.seal}>{previewing ? "Preview" : stale ? "Not updated" : verdict}</div>
       </header>
+      {edited && (
+        <p className={s.demo} role="status">
+          You&apos;ve changed this plan since this check. Choose Edit plan, then Check plan, to check the
+          changes.
+        </p>
+      )}
       {demo && (
         <p className={s.demo}>
           These readings are examples for each check type. Live verification is pending.
         </p>
       )}
-      {limits.size > 0 && (
+      {previewing && (
         <p className={s.demo}>
           Scenario preview · Your plan is unchanged.{" "}
           <button onClick={() => setLimits(new Map())}>Reset limits</button>
@@ -187,6 +205,7 @@ export function Report({ report, previous }: { report: PlanReport; previous?: Pl
               a={a}
               r={results[i]}
               previous={current ? previous?.results[i] : undefined}
+              checkedLimit={report.plan.assumptions[i].limit.value}
               changed={limits.has(a.id)}
               open={open === a.id}
               toggle={() => setOpen(open === a.id ? "" : a.id)}

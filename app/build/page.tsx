@@ -10,6 +10,7 @@ import { validatePlan } from "../../src/plan/validate.ts";
 import { checkers } from "../../src/checkers/index.ts";
 import { useIsland } from "../components/Workspace";
 import { Connections } from "../components/Connections";
+import { DRAFT_KEY, forgetReport } from "../components/results/check.ts";
 import { CheckIcon } from "../components/checks";
 import { AssumptionEditor, Picker } from "../components/builder/AssumptionEditor";
 import s from "../components/builder/builder.module.css";
@@ -20,27 +21,32 @@ type Panel =
   | { kind: "edit"; type: AssumptionType; old?: Assumption }
   | { kind: "part"; part: PlanPart }
   | { kind: "replace"; next: Plan };
-const draftKey = "factlock.draft";
-function restore() {
-  const draft = localStorage.getItem(draftKey);
+/** `lost` means there is a draft that can't be read, which must not be replaced unasked. */
+function restore(): { plan: Plan; lost?: boolean } {
+  const draft = localStorage.getItem(DRAFT_KEY);
   if (draft) {
     const parsed = readPlanFile(draft);
-    if (parsed.ok) return parsed.plan;
-    const empty = JSON.parse(draft);
+    if (parsed.ok) return { plan: parsed.plan };
+    let empty;
+    try {
+      empty = JSON.parse(draft);
+    } catch {
+      return { plan: fresh, lost: true };
+    }
     if (typeof empty?.name === "string" && !empty.name.trim()) {
       const unnamed = validatePlan({ ...empty, name: fresh.name });
-      if (unnamed.ok) return { ...unnamed.plan, name: "" };
+      if (unnamed.ok) return { plan: { ...unnamed.plan, name: "" } };
     }
     if (typeof empty?.name === "string" && empty.assumptions?.length === 0 && Array.isArray(empty.parts)) {
       const check = validatePlan({
         ...empty,
-        name: empty.name || fresh.name,
+        name: empty.name.trim() || fresh.name,
         assumptions: [{ ...samplePlan.assumptions[0], id: crypto.randomUUID() }],
       });
-      if (check.ok) return { ...check.plan, name: empty.name, assumptions: [] };
+      if (check.ok) return { plan: { ...check.plan, name: empty.name, assumptions: [] } };
     }
   }
-  return loadPlan() ?? fresh;
+  return { plan: loadPlan() ?? fresh, lost: !!draft };
 }
 export default function Builder() {
   const [plan, setPlan] = useState<Plan>(fresh),
@@ -58,7 +64,7 @@ export default function Builder() {
     setError("");
     notify(null);
     try {
-      localStorage.setItem(draftKey, writePlanFile(next));
+      localStorage.setItem(DRAFT_KEY, writePlanFile(next));
       setSaved(true);
       return true;
     } catch {
@@ -75,17 +81,20 @@ export default function Builder() {
     else change(next);
   }
   useEffect(() => {
-    let initial = fresh;
+    let initial = fresh,
+      lost: boolean | undefined;
     try {
-      initial = restore();
-      setSaved(!!localStorage.getItem(draftKey));
+      ({ plan: initial, lost } = restore());
+      setSaved(!!localStorage.getItem(DRAFT_KEY));
+      if (lost) setError("Could not restore the saved draft.");
     } catch {
       setError("Could not restore the saved draft.");
     }
     setPlan(initial);
     const query = new URLSearchParams(location.search);
     if (query.has("example")) {
-      replace(samplePlan, initial);
+      if (lost) setError("Could not restore the saved draft, so the example did not replace it.");
+      else replace(samplePlan, initial);
       history.replaceState(history.state, "", "/build");
     } else if (query.has("check")) {
       const item = samplePlan.assumptions[Number(query.get("check"))];
@@ -147,6 +156,7 @@ export default function Builder() {
     }
     try {
       savePlan(valid);
+      forgetReport();
       router.push("/results");
     } catch {
       setError("Enable local storage to open the report.");

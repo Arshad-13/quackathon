@@ -67,7 +67,8 @@ export function Workspace({ children }: { children: ReactNode }) {
   const [notice, notify] = useState<Notice | null>(null),
     [activity, setActivity] = useState<ReactNode>(null);
   const { sound, setSound } = useSoundEffects();
-  const nav = useRef<HTMLElement>(null);
+  const nav = useRef<HTMLElement>(null),
+    noticeBox = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!icon || !activity) return;
@@ -148,10 +149,18 @@ export function Workspace({ children }: { children: ReactNode }) {
     notify(null);
   }, [path]);
   useEffect(() => {
-    if (notice) {
-      const timer = setTimeout(() => notify(null), notice.undo ? 6500 : 1900);
-      return () => clearTimeout(timer);
+    if (!notice) return;
+    const ms = notice.undo ? 10000 : 1900;
+    let timer: number;
+    function wait() {
+      timer = window.setTimeout(() => {
+        // Never take it away from under the pointer or keyboard focus.
+        if (noticeBox.current?.matches(":hover, :focus-within")) wait();
+        else notify(null);
+      }, ms);
     }
+    wait();
+    return () => window.clearTimeout(timer);
   }, [notice]);
   function theme(e: React.MouseEvent) {
     const root = document.documentElement;
@@ -188,7 +197,7 @@ export function Workspace({ children }: { children: ReactNode }) {
                 {!compact && !activity && "FactLock"}
               </Link>
               {!open && notice ? (
-                <span role="status" className="notice">
+                <span ref={noticeBox} role="status" className="notice">
                   {notice.text}
                   {notice.undo && (
                     <button

@@ -26,7 +26,7 @@ export function Badge({ status, short = false }: { status: Status; short?: boole
   return (
     <span className="badge" data-status={status}>
       <Icon />
-      {!short && STATUS_WORDS[status]}
+      {short ? <span className="visually-hidden">{STATUS_WORDS[status]}</span> : STATUS_WORDS[status]}
     </span>
   );
 }
