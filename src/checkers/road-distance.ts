@@ -1,4 +1,4 @@
-﻿import { CheckProblem, type Checker } from "../types.ts";
+import { CheckProblem, type Checker } from "../types.ts";
 import { cleanText, isObject, placeProblem, resolvePlace } from "./place.ts";
 
 const ROUTE = "graphhopper:get:/route";

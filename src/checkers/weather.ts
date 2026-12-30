@@ -3,6 +3,8 @@ import { isObject, placeProblem, resolvePlace, validCoordinate } from "./place.t
 
 const ROUTE = "open-meteo:get:/v1/forecast";
 const DAY_MS = 86_400_000;
+// Open-Meteo reaches this many days past today's date in UTC, wherever the place is.
+const REACH_DAYS = 15;
 const DAYS_PROBLEM = "Enter a whole number of forecast days from 1 to 16";
 
 function forecastDays(value: string | undefined): number {
@@ -35,6 +37,12 @@ export const weather: Checker = {
     const place = await resolvePlace(input.place, tools);
     const calendar = localCalendar(place.timezone);
     if (!calendar) throw new CheckProblem("Open-Meteo did not identify the place's time zone");
+    // Ask for exact local dates: Open-Meteo's own day count starts from today in UTC.
+    const now = new Date();
+    const today = localDate(calendar, now);
+    const end = addDays(today, days - 1);
+    if (end > addDays(now.toISOString().slice(0, 10), REACH_DAYS))
+      throw new CheckProblem("Open-Meteo's forecast doesn't reach that far yet. Try 15 days");
     const answer = await tools.use({
       need: "daily rain and showers forecast for coordinates",
       accept: (routeId) => routeId === ROUTE,
@@ -44,11 +52,11 @@ export const weather: Checker = {
         longitude: String(place.longitude),
         daily: "rain_sum,showers_sum",
         precipitation_unit: "mm",
-        forecast_days: String(days),
+        start_date: today,
+        end_date: end,
         timezone: "auto",
       } },
     });
-    const today = localDate(calendar, new Date());
     const { actual, first, last } = readForecast(answer, days, calendar, today);
     const period = first === last ? first : `${first} to ${last}`;
     return {
@@ -74,6 +82,11 @@ function localDate(calendar: Intl.DateTimeFormat, time: Date): string {
   return `${parts.get("year")}-${parts.get("month")}-${parts.get("day")}`;
 }
 
+/** Moves a YYYY-MM-DD date on by whole days. */
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 function readForecast(answer: unknown, days: number, calendar: Intl.DateTimeFormat, today: string) {
   const unreadable = new CheckProblem("Open-Meteo did not provide a complete daily rainfall forecast in millimetres");
   if (!isObject(answer) || "error" in answer || !isObject(answer.daily) || !isObject(answer.daily_units) ||
@@ -91,11 +104,9 @@ function readForecast(answer: unknown, days: number, calendar: Intl.DateTimeForm
     throw unreadable;
 
   const first = time[0];
-  if (first !== today) throw new CheckProblem("Open-Meteo's forecast does not start today at the matched place");
-  const midnight = Date.parse(`${first}T00:00:00Z`);
+  if (first !== today) throw new CheckProblem("Open-Meteo's forecast does not start on the date we asked for");
   for (let day = 0; day < days; day++) {
-    const expected = new Date(midnight + day * DAY_MS).toISOString().slice(0, 10);
-    if (time[day] !== expected) throw unreadable;
+    if (time[day] !== addDays(first, day)) throw unreadable;
   }
 
   const actual = sumMeasurements([...rain, ...showers]);

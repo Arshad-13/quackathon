@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkers } from "../../src/checkers/index.ts";
 import { runChecks, type RunOptions } from "../../src/engine/run.ts";

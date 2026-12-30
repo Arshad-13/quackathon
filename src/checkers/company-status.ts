@@ -3,8 +3,16 @@ import { cleanText, isObject } from "./place.ts";
 
 const ROUTE = "gleif:get:/lei-records";
 const PAGE_SIZE = 5;
+// Real names need up to 6 pages ("Wipro Limited"). A word like "Bank" matches thousands and would use up our
+// shared request limit.
+const MAX_PAGES = 8;
 const NAME_PROBLEM = "Enter the company's full legal name";
 const UNREADABLE = "GLEIF did not provide a complete, readable company search";
+// Issued by mistake, or a second record of the same company.
+const CANCELLED = new Set<unknown>(["ANNULLED", "DUPLICATE"]);
+
+/** GLEIF reads a comma in the filter as "or", so the search goes without them. */
+const searchName = (name: string) => cleanText(name.replaceAll(",", " "));
 
 export const companyStatus: Checker = {
   type: "company_status",
@@ -14,12 +22,12 @@ export const companyStatus: Checker = {
   ],
   limit: { kind: "fixed", label: "It is an active registered company", limit: { op: "=", value: "ACTIVE" } },
   validate(input) {
-    if (!input.name?.trim()) return NAME_PROBLEM;
+    if (!searchName(input.name ?? "")) return NAME_PROBLEM;
     return undefined;
   },
   async read(input, tools) {
     const name = cleanText(input.name ?? "");
-    if (!name) throw new CheckProblem(NAME_PROBLEM);
+    if (!searchName(name)) throw new CheckProblem(NAME_PROBLEM);
     const { legalName, status, jurisdiction: jurisdictionCode, id, registration } = await findCompany(name, tools);
     if (status !== "ACTIVE" && status !== "INACTIVE")
       throw new CheckProblem("GLEIF does not report whether this legal entity is active");
@@ -47,7 +55,7 @@ async function findCompany(name: string, tools: Tools) {
       accept: (routeId) => routeId === ROUTE,
       backupRouteIds: [ROUTE],
       request: { query: {
-        "filter[entity.legalName]": name,
+        "filter[entity.legalName]": searchName(name),
         "page[size]": String(PAGE_SIZE),
         ...(page > 1 && { "page[number]": String(page) }),
       } },
@@ -66,6 +74,8 @@ async function findCompany(name: string, tools: Tools) {
     lastPage = Math.max(1, Math.ceil(count / PAGE_SIZE));
     if (pagination.lastPage !== lastPage || answer.data.length !== Math.min(PAGE_SIZE, count - (page - 1) * PAGE_SIZE))
       throw new CheckProblem(UNREADABLE);
+    if (lastPage > MAX_PAGES)
+      throw new CheckProblem("Too many companies match this name. Enter the full legal name");
 
     for (const record of answer.data) {
       if (!isObject(record) || typeof record.id !== "string" || !/^[A-Z0-9]{20}$/.test(record.id) ||
@@ -78,6 +88,7 @@ async function findCompany(name: string, tools: Tools) {
         throw new CheckProblem(UNREADABLE);
       const legalName = cleanText(entity.legalName.name);
       if (legalName.toLowerCase() !== normalizedName) continue;
+      if (isObject(registration) && CANCELLED.has(registration.status)) continue;
       if (match) throw new CheckProblem("GLEIF lists more than one legal entity with this exact name");
       match = { id: record.id, legalName, status: entity.status, jurisdiction: entity.jurisdiction, registration };
     }

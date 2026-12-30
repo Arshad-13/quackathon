@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyStatus } from "../../src/checkers/company-status.ts";
 import { loadSample } from "../../src/samples/load.ts";
@@ -92,4 +92,56 @@ test("rejects malformed searches, incomplete pages and failed requests", async (
     },
   }), (caught) => caught === failure);
   assert.ok(companyStatus.validate({ name: " " }));
+});
+
+/** Serves a search with the given total, holding the wanted company on the first page. */
+function search(total: number) {
+  const calls: Step[] = [];
+  const use = async (step: Step) => {
+    calls.push(step);
+    const current = calls.length;
+    const data = Array.from({ length: Math.min(5, total - (current - 1) * 5) }, (_, i) =>
+      record(current * 10 + i, current === 1 && i === 0 ? input.name : `Other Company ${current}-${i}`));
+    return page(data, total, current);
+  };
+  return { calls, use };
+}
+
+test("refuses more than 8 pages after one request and still reads 8", async () => {
+  for (const total of [41, 11_443]) {
+    const many = search(total);
+    await assert.rejects(companyStatus.read(input, many), /Too many companies match this name/);
+    assert.equal(many.calls.length, 1);
+  }
+  const most = search(40);
+  assert.equal((await companyStatus.read(input, most)).actual, "ACTIVE");
+  assert.equal(most.calls.length, 8);
+});
+
+test("searches without commas and matches the name as typed", async () => {
+  const name = "Amazon.com, Inc.";
+  const result = await companyStatus.read({ name }, {
+    async use(step) {
+      assert.equal(step.request.query?.["filter[entity.legalName]"], "Amazon.com Inc.");
+      return page([record(1, "Amazon.com Inc."), record(2, "AMAZON.COM, INC.")]);
+    },
+  });
+  assert.match(result.matched ?? "", /AMAZON\.COM, INC\. \(LEI 0{19}2/);
+  const never = { use: async () => assert.fail("searched") };
+  for (const blank of [",", " , ,, "]) {
+    assert.ok(companyStatus.validate({ name: blank }));
+    await assert.rejects(companyStatus.read({ name: blank }, never), /full legal name/);
+  }
+});
+
+test("passes over annulled and duplicate records", async () => {
+  for (const cancelled of ["ANNULLED", "DUPLICATE"]) {
+    const extra = record(1, input.name, "INACTIVE", cancelled);
+    const result = await companyStatus.read(input, { use: async () => page([extra, record(2, input.name)]) });
+    assert.equal(result.actual, "ACTIVE");
+    await assert.rejects(companyStatus.read(input, { use: async () => page([extra]) }),
+      /no legal entity with this exact name/);
+    extra.attributes.lei = "wrong";
+    await assert.rejects(companyStatus.read(input, { use: async () => page([extra]) }), /readable/);
+  }
 });

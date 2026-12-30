@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { roadDistance } from "../../src/checkers/road-distance.ts";
 import { judge } from "../../src/engine/judge.ts";
@@ -10,6 +10,7 @@ const route = loadSample("road-distance");
 const mumbai = loadSample("place-mumbai");
 const pune = loadSample("place-pune");
 const missing = loadSample("place-missing");
+const springfield = loadSample("place-ambiguous");
 const input = { from: "Mumbai", to: "Pune, India" };
 
 function fake(body = route.body) {
@@ -19,7 +20,7 @@ function fake(body = route.body) {
       steps.push(step);
       if (step.accept(mumbai.routeId)) {
         const name = String(step.request.query?.name).toLowerCase();
-        return ({ mumbai, pune }[name] ?? missing).body;
+        return ({ mumbai, pune, springfield }[name] ?? missing).body;
       }
       assert.ok(step.accept(route.routeId));
       if (body instanceof Error) throw body;
@@ -57,7 +58,7 @@ test("identical resolved places are zero and use no routing call", async () => {
 });
 
 test("unresolved or ambiguous endpoints never reach routing", async () => {
-  for (const endpoints of [{ ...input, from: "Unknown" }, { ...input, to: "Unknown" }, { ...input, to: "Pune" }]) {
+  for (const endpoints of [{ ...input, from: "Unknown" }, { ...input, to: "Unknown" }, { ...input, to: "Springfield" }]) {
     const { tools, steps } = fake();
     await assert.rejects(roadDistance.read(endpoints, tools), CheckProblem);
     assert.ok(steps.every((step) => step.accept(mumbai.routeId)));
