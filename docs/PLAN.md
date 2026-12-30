@@ -160,7 +160,7 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 **Done when:** tests pass using saved answers, and a wrong company match is never accepted.
 
 #### Bundle C: The engine (L)
-**Owns:** `src/engine/run.ts`, `src/engine/discover.ts`, `src/engine/judge.ts`, and their tests
+**Owns:** `src/engine/run.ts`, `src/engine/discover.ts`, `src/engine/judge.ts`, `src/router.ts`, and their tests
 **Works from:** made-up checkers inside its own tests, and the existing `src/router.ts`
 
 - [ ] C1 Discover: ask Produck `search` for a route, test it with `accept`, else use a backup route.
@@ -309,17 +309,17 @@ Write your name before you start. Pick any free bundle.
 | Bundle | Size | Good for someone who likes | Owner | Status |
 |---|---|---|---|---|
 | Phase 0 | M | Setup | | Done |
-| A. Money, software and research checks | M | APIs and data | | |
-| B. Company, weather and distance checks | M | APIs and data | | |
-| C. The engine | L | Backend logic | | |
-| D. Plan files and ripple effect | S | Small logic puzzles | | |
-| E. Plan builder page | L | Frontend | | |
-| F. Results page | L | Frontend and design | | |
-| G. Web API and safety | M | Backend and security | | |
-| H. Daily checks and badge | M | Automation | | |
-| I. Examples and story | M | Writing and testing | | |
+| A. Money, software and research checks | M | APIs and data | Arshad | |
+| B. Company, weather and distance checks | M | APIs and data | Manav | |
+| C. The engine | L | Backend logic | Arshad | In progress |
+| D. Plan files and ripple effect | S | Small logic puzzles | Arshad | |
+| E. Plan builder page | L | Frontend | Aayush | |
+| F. Results page | L | Frontend and design | Aayush | |
+| G. Web API and safety | M | Backend and security | Manav | |
+| H. Daily checks and badge | M | Automation | Manav | |
+| I. Examples and story | M | Writing and testing | Manav | |
 
-**An even split for three people:** A + C + D, then E + F, then B + G + H + I.
+**Agreed split:** Arshad takes A + C + D, Aayush takes E + F, and Manav takes B + G + H + I.
 
 **If we fall behind,** drop work in this order: the badge (H5, H6), daily checks (rest of H), plan
 file import (E6), then the ripple effect (D2, D3, F4). Never drop the six checks, the results page,
