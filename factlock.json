@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "name": "FactLock watches itself",
+  "assumptions": [
+    {
+      "id": "next",
+      "type": "package_security",
+      "statement": "Next.js 16.5.3 has no known vulnerabilities",
+      "input": {
+        "ecosystem": "npm",
+        "name": "next",
+        "version": "16.5.3"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 0
+      }
+    },
+    {
+      "id": "react",
+      "type": "package_security",
+      "statement": "React 19.3.1 has no known vulnerabilities",
+      "input": {
+        "ecosystem": "npm",
+        "name": "react",
+        "version": "19.3.1"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 0
+      }
+    },
+    {
+      "id": "three",
+      "type": "package_security",
+      "statement": "Three.js 0.188.0 has no known vulnerabilities",
+      "input": {
+        "ecosystem": "npm",
+        "name": "three",
+        "version": "0.188.0"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 0
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "website",
+      "name": "FactLock website",
+      "dependsOn": [
+        "next",
+        "react",
+        "three"
+      ]
+    },
+    {
+      "id": "demo",
+      "name": "Public demo",
+      "dependsOn": [
+        "website"
+      ]
+    }
+  ]
+}

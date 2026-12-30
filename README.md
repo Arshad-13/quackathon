@@ -1,5 +1,7 @@
 # FactLock
 
+[![FactLock daily check](https://factlock.vercel.app/api/badge)](factlock.json)
+
 **Tell it what your plan depends on, and it tells you when to rethink.**
 
 **Live site: [factlock.vercel.app](https://factlock.vercel.app)**
@@ -92,7 +94,7 @@ The command does not read `.env.local` by itself. Set `PRODUCK_API_KEY` in your 
 
 ## Daily check and badge
 
-A GitHub workflow can recheck a plan saved as `factlock.json` on `main` every day. A badge at `/api/badge` shows the latest result. See [how to set up the daily check and badge](app/api/badge/README.md).
+A GitHub workflow rechecks the plan saved as [factlock.json](factlock.json) on `main` every day, and the badge at `/api/badge` shows the latest result. Ours watches FactLock itself: do the packages it's built with have known vulnerabilities? See [how to set up the daily check and badge](app/api/badge/README.md).
 
 ## Tests
 
