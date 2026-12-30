@@ -1,0 +1,69 @@
+﻿{
+  "version": 1,
+  "name": "Supplier and delivery planning",
+  "assumptions": [
+    {
+      "id": "currency",
+      "type": "exchange_rate",
+      "statement": "One US dollar costs at most 95 Indian rupees",
+      "input": {
+        "base": "USD",
+        "quote": "INR"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 95
+      }
+    },
+    {
+      "id": "supplier",
+      "type": "company_status",
+      "statement": "GLEIF lists Infosys Limited as an active legal entity",
+      "input": {
+        "name": "Infosys Limited"
+      },
+      "limit": {
+        "op": "=",
+        "value": "ACTIVE"
+      }
+    },
+    {
+      "id": "delivery",
+      "type": "road_distance",
+      "statement": "The Mumbai-to-Pune driving route is at most 150 km",
+      "input": {
+        "from": "Mumbai, Maharashtra, India",
+        "to": "Pune, Maharashtra, India"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 150
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "budget",
+      "name": "Currency budget",
+      "dependsOn": [
+        "currency"
+      ]
+    },
+    {
+      "id": "review",
+      "name": "Supplier review",
+      "dependsOn": [
+        "supplier",
+        "budget"
+      ]
+    },
+    {
+      "id": "visit",
+      "name": "Delivery visit",
+      "dependsOn": [
+        "delivery",
+        "review"
+      ]
+    }
+  ]
+}
