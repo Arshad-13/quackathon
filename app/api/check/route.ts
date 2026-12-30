@@ -1,9 +1,30 @@
 import { runPlan } from "../../../src/engine/index.ts";
-import { validatePlan } from "../../../src/plan/validate.ts";
+import { loadKey } from "../../../src/key.ts";
+import { createCheckHandler } from "../../../src/server/check-handler.ts";
 
-/** Stand-in: Bundle G adds limits and safety. A plan in; a PlanReport or { error } out. */
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+let key: string | undefined;
+let keyRead = false;
+const handle = createCheckHandler(runPlan, {
+  protectedKey() {
+    if (!keyRead) {
+      keyRead = true;
+      try {
+        key = loadKey();
+      } catch {
+        // The engine controls whether an absent key prevents checking.
+      }
+    }
+    return key;
+  },
+});
+
 export async function POST(request: Request): Promise<Response> {
-  const checked = validatePlan(await request.json().catch(() => null));
-  if (!checked.ok) return Response.json({ error: checked.problems.join(". ") }, { status: 400 });
-  return Response.json(await runPlan(checked.plan));
+  return handle(request);
+}
+
+export async function OPTIONS(request: Request): Promise<Response> {
+  return handle(request);
 }
