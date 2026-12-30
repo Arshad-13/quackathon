@@ -130,3 +130,33 @@ test("never puts the key in errors or events", async () => {
   const error = await router.call(GET).catch((caught) => caught);
   assert.ok(!JSON.stringify([events, error.message, error]).includes("secret-key"));
 });
+
+test("finds routes with a single request", async () => {
+  const routes = [{ routeId: "a:get:/", service: "a" }];
+  const { router, sent } = setup([{ result: routes }]);
+  assert.deepEqual(await router.findRoutes("a need"), routes);
+  assert.deepEqual(sent.map((request) => request.name), ["search"]);
+  assert.ok(sent[0].code.includes('"a need"'));
+});
+
+test("rejects a search answer that is not a list of routes", async () => {
+  const { router } = setup([{ result: { providers: [] } }]);
+  await assert.rejects(router.findRoutes("a need"), kindOf("router"));
+});
+
+test("tells a call's own listener about that call only", async () => {
+  const { router, events } = setup([ok(1), ok(2)]);
+  const own: string[] = [];
+  await router.call(GET, { onEvent: (event) => own.push(event.label) });
+  await router.call({ routeId: "other:get:/" });
+  assert.deepEqual(own, [GET.routeId]);
+  assert.equal(events.length, 2);
+});
+
+test("stops retrying once the signal is aborted", async () => {
+  const { router, sent } = setup([status(503)]);
+  const stop = new AbortController();
+  const call = router.call(GET, { signal: stop.signal, onEvent: () => stop.abort() });
+  await assert.rejects(call, kindOf("upstream"));
+  assert.equal(sent.length, 1);
+});

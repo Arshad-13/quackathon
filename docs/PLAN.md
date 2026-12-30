@@ -210,6 +210,7 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 - [ ] F5 A "How Produck did this" panel, showing each search, call, retry and backup.
 - [ ] F6 Loading, error and "couldn't check" states, and a "Check again" button.
 - [ ] F7 Status is shown with words and icons, not only colour. Works on a phone.
+- [ ] F8 Show `matched` and `reason` as plain text, never as HTML. `matched` can be long.
 
 **Done when:** all four statuses from the sample report are clear at a glance.
 
@@ -223,6 +224,14 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 - [ ] G4 Reuse a recent answer for an identical check for a few minutes.
 - [ ] G5 Never send the key, or raw internal errors, to the browser.
 - [ ] G6 Tests for good, bad, oversized and too-frequent requests.
+
+**From the security review.** One valid plan can cause up to 120 requests to Produck when every
+service is failing, and can take about 50 seconds. So:
+- Check the size of the request before reading it as JSON (G2).
+- Accept only `application/json`, and only from our own website, so other sites can't use our key.
+- Set an overall limit as well as one per visitor (G3), and run identical assumptions once (G4).
+- Never return or log a `RouterError` message: it can hold raw text from a service (G5).
+- Plan ids can be words like `constructor`, so look things up with a `Map`, not a plain object.
 
 **Done when:** tests pass, and the key never appears in any response.
 
@@ -256,7 +265,9 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 ### Phase 2: Connect (one person, others on call)
 
 - [ ] 2.1 Merge the pull requests: A, B, C and D first, then G and H, then E, F and I.
-- [ ] 2.2 Point `runPlan` at the real engine, with the real checkers and ripple effect.
+- [ ] 2.2 Point `runPlan` at the real engine, with the real checkers and ripple effect. Create one
+      `Router` and keep it, so found routes are remembered. Give it `timeoutMs: 8000`, so that a slow
+      service leaves time for a retry or a backup within the 25-second limit of each check.
 - [ ] 2.3 Connect the builder page to `/api/check`, and the answer to the results page.
 - [ ] 2.4 Run the three example plans with live data, and compare them with the expected results.
 - [ ] 2.5 Put the website on Vercel, with the Produck key added as a secret setting.
@@ -309,10 +320,10 @@ Write your name before you start. Pick any free bundle.
 | Bundle | Size | Good for someone who likes | Owner | Status |
 |---|---|---|---|---|
 | Phase 0 | M | Setup | | Done |
-| A. Money, software and research checks | M | APIs and data | Arshad | |
+| A. Money, software and research checks | M | APIs and data | Arshad | In review |
 | B. Company, weather and distance checks | M | APIs and data | Manav | |
-| C. The engine | L | Backend logic | Arshad | In progress |
-| D. Plan files and ripple effect | S | Small logic puzzles | Arshad | |
+| C. The engine | L | Backend logic | Arshad | In review |
+| D. Plan files and ripple effect | S | Small logic puzzles | Arshad | In review |
 | E. Plan builder page | L | Frontend | Aayush | |
 | F. Results page | L | Frontend and design | Aayush | |
 | G. Web API and safety | M | Backend and security | Manav | |
