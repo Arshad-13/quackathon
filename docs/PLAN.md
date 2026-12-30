@@ -70,7 +70,7 @@ what makes the bundles independent.
 | Sample plan and report, covering all four statuses | `src/samples/plan.ts`, `src/samples/report.ts` | C to I |
 | 17 real API answers, with the request that produced each one | `src/samples/api/`, opened with `loadSample("weather")` | A, B |
 | The label, fields and limit of each type | `src/checkers/` | A, B, E |
-| `runPlan(plan)` gives a `PlanReport` | `src/engine/index.ts` (stand-in until Phase 2) | G, H |
+| `runPlan(plan)` gives a `PlanReport`. It calls live services, so tests pass a made-up router as the second argument | `src/engine/index.ts` | G, H |
 | `validatePlan`, `findAffected`, `readPlanFile`, `writePlanFile` | `src/plan/` (stand-ins until D is merged) | E, G, H |
 | `savePlan` and `loadPlan`, which pass a plan from page E to page F | `src/plan/store.ts` | E, F |
 | `POST /api/check`: a plan in, a `PlanReport` or `{ error }` out | `app/api/check/route.ts` (stand-in until G is merged) | E, F |
@@ -266,7 +266,7 @@ about 50 seconds. So count the requests to Produck, not only the visits, and:
 ### Phase 2: Connect (one person, others on call)
 
 - [ ] 2.1 Merge the pull requests: A, B, C and D first, then G and H, then E, F and I.
-- [ ] 2.2 Point `runPlan` at the real engine, with the real checkers and ripple effect. Create one
+- [x] 2.2 Point `runPlan` at the real engine, with the real checkers and ripple effect. Create one
       `Router` and keep it, so found routes are remembered. Give it `timeoutMs: 8000`, so that a slow
       service leaves time for a retry or a backup within the 25-second limit of each check.
 - [ ] 2.3 Connect the builder page to `/api/check`, and the answer to the results page.
@@ -321,10 +321,10 @@ Write your name before you start. Pick any free bundle.
 | Bundle | Size | Good for someone who likes | Owner | Status |
 |---|---|---|---|---|
 | Phase 0 | M | Setup | | Done |
-| A. Money, software and research checks | M | APIs and data | Arshad | In review |
+| A. Money, software and research checks | M | APIs and data | Arshad | Done |
 | B. Company, weather and distance checks | M | APIs and data | Manav | |
-| C. The engine | L | Backend logic | Arshad | In review |
-| D. Plan files and ripple effect | S | Small logic puzzles | Arshad | In review |
+| C. The engine | L | Backend logic | Arshad | Done |
+| D. Plan files and ripple effect | S | Small logic puzzles | Arshad | Done |
 | E. Plan builder page | L | Frontend | Aayush | |
 | F. Results page | L | Frontend and design | Aayush | |
 | G. Web API and safety | M | Backend and security | Manav | |

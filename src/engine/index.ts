@@ -1,17 +1,31 @@
+import { trustWindowsCertificates } from "../certificates.ts";
+import { checkers } from "../checkers/index.ts";
+import { loadKey } from "../key.ts";
 import { findAffected } from "../plan/ripple.ts";
-import { sampleReport } from "../samples/report.ts";
+import { Router } from "../router.ts";
 import type { Plan, PlanReport } from "../types.ts";
+import { runChecks, type RunOptions } from "./run.ts";
+
+let router: Router | undefined;
 
 /**
- * Stand-in: gives each assumption the sample result of its type. Phase 2 connects the real engine.
- * Server only, because the real engine uses our Produck key.
+ * One router for all requests, so that found routes are remembered. Made on first use, because
+ * `next build` and the tests import this file without a key.
  */
-export async function runPlan(plan: Plan): Promise<PlanReport> {
-  const results = plan.assumptions.map((assumption) => {
-    const twin = sampleReport.plan.assumptions.find(({ type }) => type === assumption.type);
-    const result = sampleReport.results.find(({ assumptionId }) => assumptionId === twin?.id);
-    if (!result) throw new Error(`No sample for ${assumption.type}`);
-    return { ...result, assumptionId: assumption.id };
-  });
-  return { plan, results, affected: findAffected(plan, results), checkedAt: sampleReport.checkedAt };
+function sharedRouter(): Router {
+  if (!router) {
+    trustWindowsCertificates();
+    // A slow service must leave time for a retry or a backup within each check's 25 seconds.
+    router = new Router({ apiKey: loadKey(), timeoutMs: 8_000 });
+  }
+  return router;
+}
+
+/**
+ * Checks a plan against live data. Rejects when we have no key: the web API turns that into a safe
+ * message. Server only, because it uses our Produck key.
+ */
+export async function runPlan(plan: Plan, router: RunOptions["router"] = sharedRouter()): Promise<PlanReport> {
+  const results = await runChecks(plan, { checkers, router });
+  return { plan, results, affected: findAffected(plan, results), checkedAt: new Date().toISOString() };
 }

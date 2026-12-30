@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { checkers } from "../src/checkers/index.ts";
 import { runPlan } from "../src/engine/index.ts";
 import { readPlanFile, writePlanFile } from "../src/plan/file.ts";
+import { RouterError } from "../src/router.ts";
 import { loadSample } from "../src/samples/load.ts";
 import { samplePlan } from "../src/samples/plan.ts";
 import { sampleReport } from "../src/samples/report.ts";
@@ -41,9 +42,20 @@ test("a plan survives being saved and opened", () => {
   assert.deepEqual(readPlanFile(writePlanFile(samplePlan)), { ok: true, plan: samplePlan });
 });
 
-test("runPlan returns one result for each assumption", async () => {
-  // Phase 2: give the real engine a made-up router here, so that this test stays offline.
-  assert.deepEqual(await runPlan(samplePlan), sampleReport);
+test("runPlan gives a report that keeps the contract", async () => {
+  // Every service is down, so the test stays offline.
+  const router: Parameters<typeof runPlan>[1] = {
+    findRoutes: async () => [],
+    call: async ({ routeId }) => {
+      throw new RouterError("upstream", routeId, "Down", { status: 503 });
+    },
+  };
+  const { plan, results, checkedAt } = await runPlan(samplePlan, router);
+  assert.deepEqual(plan, samplePlan);
+  assert.deepEqual(results.map(({ assumptionId }) => assumptionId), samplePlan.assumptions.map(({ id }) => id));
+  for (const { status } of results) assert.ok(["holds", "at_risk", "broken", "unchecked"].includes(status));
+  for (const time of [checkedAt, ...results.map((result) => result.checkedAt)])
+    assert.equal(new Date(time).toISOString(), time);
 });
 
 test("saved API answers can be loaded", () => {
