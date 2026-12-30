@@ -1,0 +1,12 @@
+{
+  "routeId": "open-meteo-geocoding:get:/v1/search",
+  "request": {
+    "query": {
+      "name": "Zzqqxx",
+      "count": "5"
+    }
+  },
+  "body": {
+    "generationtime_ms": 0.078148
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "routeId": "firecrawl:post:/scrape",
+  "request": {
+    "body": {
+      "url": "https://api.deps.dev/v3/systems/npm/packages/no-such-package-zzqq-1/versions/1.0.0",
+      "formats": [
+        "rawHtml"
+      ],
+      "onlyMainContent": false
+    }
+  },
+  "body": {
+    "data": {
+      "metadata": {
+        "cacheState": "miss",
+        "concurrencyLimited": false,
+        "contentType": "text/plain; charset=utf-8",
+        "error": "Not Found",
+        "proxyUsed": "basic",
+        "scrapeId": "01a2c802-0de9-756e-ab04-aef9511719cf",
+        "sourceURL": "https://api.deps.dev/v3/systems/npm/packages/no-such-package-zzqq-1/versions/1.0.0",
+        "statusCode": 404,
+        "timezone": "America/New_York",
+        "url": "https://api.deps.dev/v3/systems/npm/packages/no-such-package-zzqq-1/versions/1.0.0"
+      },
+      "rawHtml": "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"><meta name=\"color-scheme\" content=\"light dark\"></head><body><pre style=\"word-wrap: break-word; white-space: pre-wrap;\">version not found</pre></body></html>"
+    },
+    "success": true
+  }
+}

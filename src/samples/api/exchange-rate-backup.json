@@ -1,0 +1,17 @@
+{
+  "routeId": "frankfurter:get:/rates",
+  "request": {
+    "query": {
+      "base": "USD",
+      "quotes": "INR"
+    }
+  },
+  "body": [
+    {
+      "date": "2026-12-30",
+      "base": "USD",
+      "quote": "INR",
+      "rate": 93.5
+    }
+  ]
+}

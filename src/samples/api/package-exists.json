@@ -1,0 +1,29 @@
+{
+  "routeId": "firecrawl:post:/scrape",
+  "request": {
+    "body": {
+      "url": "https://api.deps.dev/v3/systems/npm/packages/is-odd/versions/3.0.1",
+      "formats": [
+        "rawHtml"
+      ],
+      "onlyMainContent": false
+    }
+  },
+  "body": {
+    "data": {
+      "metadata": {
+        "cacheState": "hit",
+        "cachedAt": "2026-12-30T17:30:23.031Z",
+        "concurrencyLimited": false,
+        "contentType": "application/json; charset=utf-8",
+        "proxyUsed": "basic",
+        "scrapeId": "01a2c802-0b11-70bd-810d-77b3d7018c25",
+        "sourceURL": "https://api.deps.dev/v3/systems/npm/packages/is-odd/versions/3.0.1",
+        "statusCode": 200,
+        "url": "https://api.deps.dev/v3/systems/npm/packages/is-odd/versions/3.0.1"
+      },
+      "rawHtml": "{\"versionKey\":{\"system\":\"NPM\",\"name\":\"is-odd\",\"version\":\"3.0.1\"},\"publishedAt\":\"2018-05-31T20:04:53Z\",\"isDefault\":true,\"isDeprecated\":false,\"deprecatedReason\":\"\",\"licenses\":[\"MIT\"],\"advisoryKeys\":[],\"links\":[{\"label\":\"HOMEPAGE\",\"url\":\"https://github.com/jonschlinkert/is-odd\"},{\"label\":\"ISSUE_TRACKER\",\"url\":\"https://github.com/jonschlinkert/is-odd/issues\"},{\"label\":\"ORIGIN\",\"url\":\"https://registry.npmjs.org/is-odd/3.0.1\"},{\"label\":\"SOURCE_REPO\",\"url\":\"git+https://github.com/jonschlinkert/is-odd.git\"}],\"slsaProvenances\":[],\"attestations\":[],\"registries\":[\"https://registry.npmjs.org/\"],\"relatedProjects\":[{\"projectKey\":{\"id\":\"github.com/jonschlinkert/is-odd\"},\"relationProvenance\":\"UNVERIFIED_METADATA\",\"relationType\":\"ISSUE_TRACKER\"},{\"projectKey\":{\"id\":\"github.com/jonschlinkert/is-odd\"},\"relationProvenance\":\"UNVERIFIED_METADATA\",\"relationType\":\"SOURCE_REPO\"}]}"
+    },
+    "success": true
+  }
+}

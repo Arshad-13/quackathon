@@ -1,0 +1,42 @@
+/* Shared look. Frozen after Phase 0: put page styles in a CSS module next to the component. */
+:root {
+  --ink: #1d2430;
+  --ink-soft: #556070;
+  --line: #d5dbe2;
+  --surface: #ffffff;
+  --page: #f5f7f8;
+  --accent: #0f4c5c;
+  --on-accent: #ffffff;
+
+  /* One text colour and one background for each status. Always show the word too. */
+  --holds: #1b6e3c;
+  --holds-bg: #e6f4ea;
+  --at-risk: #855000;
+  --at-risk-bg: #fdf1dc;
+  --broken: #b3261e;
+  --broken-bg: #fce9e7;
+  --unchecked: #4d5866;
+  --unchecked-bg: #e9edf1;
+
+  --radius: 8px;
+  --width: 60rem;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, "Segoe UI", sans-serif; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; margin: 0 0 0.75rem; }
+a { color: var(--accent); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+main { max-width: var(--width); margin: 0 auto; padding: 2rem 1rem 4rem; }
+.site-header { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: baseline; padding: 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+.site-name { font-size: 1.25rem; font-weight: 700; text-decoration: none; }
+.site-header nav { display: flex; gap: 1rem; }
+
+.status { display: inline-block; padding: 0.1rem 0.6rem; border-radius: var(--radius); font-weight: 600; white-space: nowrap; }
+.status[data-status="holds"] { color: var(--holds); background: var(--holds-bg); }
+.status[data-status="at_risk"] { color: var(--at-risk); background: var(--at-risk-bg); }
+.status[data-status="broken"] { color: var(--broken); background: var(--broken-bg); }
+.status[data-status="unchecked"] { color: var(--unchecked); background: var(--unchecked-bg); }

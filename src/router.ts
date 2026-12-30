@@ -16,7 +16,7 @@ export type ErrorKind =
 export type CallRequest = {
   routeId: string;
   pathParams?: Record<string, string>;
-  query?: Record<string, string>;
+  query?: Record<string, string | string[]>;
   headers?: Record<string, string>;
   body?: unknown;
   /** Safe to repeat. Defaults to true for GET; set it for read-only POSTs such as web search. */

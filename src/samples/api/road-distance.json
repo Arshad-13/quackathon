@@ -1,0 +1,40 @@
+{
+  "routeId": "graphhopper:get:/route",
+  "request": {
+    "query": {
+      "point": [
+        "19.07,72.88",
+        "18.52,73.86"
+      ],
+      "profile": "car",
+      "calc_points": "false",
+      "instructions": "false"
+    }
+  },
+  "body": {
+    "hints": {
+      "visited_nodes.average": 1211,
+      "visited_nodes.sum": 1211
+    },
+    "info": {
+      "copyrights": [
+        "GraphHopper",
+        "OpenStreetMap contributors"
+      ],
+      "road_data_timestamp": "2026-12-27T15:00:00Z",
+      "took": 11
+    },
+    "paths": [
+      {
+        "distance": 141674.698,
+        "legs": [],
+        "points_encoded": true,
+        "points_encoded_multiplier": 100000,
+        "snapped_waypoints": "qqksBojy{LhkjBql~D",
+        "time": 9177393,
+        "transfers": 0,
+        "weight": 113023
+      }
+    ]
+  }
+}

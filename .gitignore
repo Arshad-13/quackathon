@@ -5,3 +5,7 @@ dist/
 !.env.example
 *.pdf
 .claude/settings.local.json
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/

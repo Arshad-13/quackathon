@@ -1,0 +1,37 @@
+{
+  "routeId": "openalex:get:/works",
+  "request": {
+    "query": {
+      "filter": "doi:10.9999/none.zzz",
+      "select": "id,doi,title,publication_year,is_retracted"
+    }
+  },
+  "body": {
+    "meta": {
+      "count": 0,
+      "db_response_time_ms": 30,
+      "page": 1,
+      "per_page": 25,
+      "groups_count": null,
+      "x_query": {
+        "oql": "get works where DOI is 10.9999/none.zzz",
+        "x_new_oql": "get works where DOI is 10.9999/none.zzz",
+        "oqo": {
+          "get_rows": "works",
+          "filter_rows": [
+            {
+              "column_id": "doi",
+              "value": "10.9999/none.zzz"
+            }
+          ]
+        },
+        "url": "/works?filter=doi:10.9999%2Fnone.zzz",
+        "order": "most cited (age-adjusted) first",
+        "order_default": true
+      },
+      "cost_usd": 0.0001
+    },
+    "results": [],
+    "group_by": []
+  }
+}

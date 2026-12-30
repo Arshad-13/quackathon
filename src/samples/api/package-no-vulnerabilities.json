@@ -1,0 +1,13 @@
+{
+  "routeId": "osv:post:/v1/query",
+  "request": {
+    "body": {
+      "package": {
+        "ecosystem": "npm",
+        "name": "is-odd"
+      },
+      "version": "3.0.1"
+    }
+  },
+  "body": {}
+}

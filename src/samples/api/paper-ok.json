@@ -1,0 +1,45 @@
+{
+  "routeId": "openalex:get:/works",
+  "request": {
+    "query": {
+      "filter": "doi:10.1038/nature14539",
+      "select": "id,doi,title,publication_year,is_retracted"
+    }
+  },
+  "body": {
+    "meta": {
+      "count": 1,
+      "db_response_time_ms": 11,
+      "page": 1,
+      "per_page": 25,
+      "groups_count": null,
+      "x_query": {
+        "oql": "get works where DOI is 10.1038/nature14539",
+        "x_new_oql": "get works where DOI is 10.1038/nature14539",
+        "oqo": {
+          "get_rows": "works",
+          "filter_rows": [
+            {
+              "column_id": "doi",
+              "value": "10.1038/nature14539"
+            }
+          ]
+        },
+        "url": "/works?filter=doi:10.1038%2Fnature14539",
+        "order": "most cited (age-adjusted) first",
+        "order_default": true
+      },
+      "cost_usd": 0.0001
+    },
+    "results": [
+      {
+        "id": "https://openalex.org/W2919115771",
+        "doi": "https://doi.org/10.1038/nature14539",
+        "title": "Deep learning",
+        "publication_year": 2015,
+        "is_retracted": false
+      }
+    ],
+    "group_by": []
+  }
+}

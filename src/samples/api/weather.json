@@ -1,0 +1,37 @@
+{
+  "routeId": "open-meteo:get:/v1/forecast",
+  "request": {
+    "query": {
+      "latitude": "18.52",
+      "longitude": "73.86",
+      "daily": "precipitation_sum",
+      "forecast_days": "3",
+      "timezone": "auto"
+    }
+  },
+  "body": {
+    "latitude": 18.523726,
+    "longitude": 73.86876,
+    "generationtime_ms": 0.05602836608886719,
+    "utc_offset_seconds": 19800,
+    "timezone": "Asia/Kolkata",
+    "timezone_abbreviation": "GMT+5:30",
+    "elevation": 562,
+    "daily_units": {
+      "time": "iso8601",
+      "precipitation_sum": "mm"
+    },
+    "daily": {
+      "time": [
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-01"
+      ],
+      "precipitation_sum": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

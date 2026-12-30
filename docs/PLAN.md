@@ -23,10 +23,10 @@ We are finished when all of these are true:
 | Type | Example | Service |
 |---|---|---|
 | `exchange_rate` | $1 costs at most ₹86 | Frankfurter |
-| `package_security` | lodash 4.17.21 has no known vulnerabilities | OSV |
+| `package_security` | lodash 4.17.21 has no known vulnerabilities | OSV, plus Firecrawl to confirm the package exists |
 | `paper_status` | This paper has not been retracted | OpenAlex |
 | `company_status` | This supplier is an active registered company | GLEIF |
-| `weather` | Less than 10 mm of rain in Pune in 3 days | Open-Meteo (place lookup, then forecast) |
+| `weather` | At most 10 mm of rain in Pune over the next 3 days | Open-Meteo (place lookup, then forecast) |
 | `road_distance` | Pune is under 180 km from Mumbai by road | Open-Meteo place lookup, then GraphHopper |
 
 ### Not in scope
@@ -52,98 +52,43 @@ Phases 0 and 2 can't be split up. They are kept small so that nobody waits long.
 
 1. **Only edit the files your bundle owns.** They are listed in each bundle.
 2. **Shared files are frozen after Phase 0:** `src/types.ts`, `src/samples/`, `package.json`,
-   `app/layout.tsx` and `app/globals.css`. Need a change? Ask in the team chat first.
+   `tsconfig.json`, `src/plan/store.ts`, `app/layout.tsx`, `app/status-label.tsx` and `app/globals.css`. Need a change? Ask in the team chat first.
 3. **Never wait for another bundle.** Use the sample data from Phase 0 instead.
 4. **One branch per bundle,** such as `bundle/a-money-software-research`. Open a pull request into `main`.
 5. **Before a pull request,** run `npm test` and `npm run typecheck`. Both must pass.
 6. **Never commit a key.** Never paste one in chat.
 7. **Put your name in the table in section 5** before you start a bundle.
 
-## 3. The shared contract (built in Phase 0)
+## 3. The shared contract
 
-This is the agreement that makes the bundles independent. Final names are set in `src/types.ts`.
+The contract is [`src/types.ts`](../src/types.ts). Read it before you start: it is short, and it is
+what makes the bundles independent.
 
-```ts
-type AssumptionType =
-  | "exchange_rate" | "package_security" | "paper_status"
-  | "company_status" | "weather" | "road_distance";
+| Shared piece | Where | Used by |
+|---|---|---|
+| All data shapes | `src/types.ts` | Everyone |
+| Sample plan and report, covering all four statuses | `src/samples/plan.ts`, `src/samples/report.ts` | C to I |
+| 17 real API answers, with the request that produced each one | `src/samples/api/`, opened with `loadSample("weather")` | A, B |
+| The label, fields and limit of each type | `src/checkers/` | A, B, E |
+| `runPlan(plan)` gives a `PlanReport` | `src/engine/index.ts` (stand-in until Phase 2) | G, H |
+| `validatePlan`, `findAffected`, `readPlanFile`, `writePlanFile` | `src/plan/` (stand-ins until D is merged) | E, G, H |
+| `savePlan` and `loadPlan`, which pass a plan from page E to page F | `src/plan/store.ts` | E, F |
+| `POST /api/check`: a plan in, a `PlanReport` or `{ error }` out | `app/api/check/route.ts` (stand-in until G is merged) | E, F |
+| Colours and status labels | `app/globals.css`, `app/status-label.tsx` | E, F |
 
-type Plan = {
-  version: 1;
-  name: string;
-  assumptions: Assumption[];
-  parts: PlanPart[]; // such as "Budget" or "Site visit"
-};
+**How the two pages connect:** the builder calls `savePlan(plan)` and opens `/results`. The results
+page calls `loadPlan()`, sends the plan to `/api/check`, and shows the answer.
 
-type Assumption = {
-  id: string;
-  type: AssumptionType;
-  statement: string;              // "$1 costs at most ₹86"
-  input: Record<string, string>;  // { base: "USD", quote: "INR" }
-  limit: { op: "<=" | ">=" | "="; value: number | string | boolean };
-};
+**Bundle C exports** `runChecks(plan, { checkers, router })` from `src/engine/run.ts`, which gives a
+`CheckResult[]`. Phase 2 calls it from `src/engine/index.ts`.
 
-type PlanPart = {
-  id: string;
-  name: string;
-  dependsOn: string[]; // ids of assumptions or of other parts
-};
+**In a checker,** `tools.use(step)` gives the service's answer. When there is no trustworthy value,
+throw `new CheckProblem("a plain reason")`. The user sees that text next to "Couldn't check".
 
-type Status = "holds" | "at_risk" | "broken" | "unchecked";
+**Styles:** put them in a CSS module next to your component, such as `builder.module.css`.
 
-type CheckResult = {
-  assumptionId: string;
-  status: Status;
-  actual?: number | string | boolean;
-  unit?: string;                          // "INR", "mm", "km"
-  limitUsed?: number;                     // 0.95 means 95% of the limit
-  source?: { name: string; url: string };
-  reason?: string;                        // why it is "unchecked"
-  checkedAt: string;
-  trace: TraceStep[];                     // what Produck did
-};
-
-type TraceStep = {
-  action: "search" | "execute";
-  need: string;       // what we asked Produck for, in words
-  service?: string;
-  routeId?: string;
-  outcome: "ok" | "retry" | "backup" | "failed";
-  ms: number;
-};
-
-type PlanReport = {
-  plan: Plan;
-  results: CheckResult[];
-  affected: { partId: string; because: string[] }[];
-  checkedAt: string;
-};
-
-// Each assumption type is one file that exports one Checker.
-type Checker = {
-  type: AssumptionType;
-  label: string;
-  fields: { name: string; label: string; example: string }[]; // the website builds its form from this
-  validate(input: Record<string, string>): string | undefined; // an error message, or nothing
-  read(input: Record<string, string>, tools: Tools): Promise<Reading>;
-};
-
-type Reading = {
-  actual: number | string | boolean;
-  unit?: string;
-  source: { name: string; url: string };
-};
-
-// The runner provides this. Checkers never talk to Produck directly.
-type Tools = { use(step: Step): Promise<unknown> };
-
-type Step = {
-  need: string;                          // the words given to Produck search
-  accept: (routeId: string) => boolean;  // is the route it found suitable?
-  backupRouteIds: string[];              // tested routes to use if it is not
-  request: { pathParams?: object; query?: object; body?: unknown };
-};
-```
+**Imports** need the file ending, such as `"../types.ts"`. Pages that run in the browser must not
+import from `src/engine/`, `src/key.ts` or `src/samples/load.ts`.
 
 **Status rules**
 
@@ -165,17 +110,17 @@ Size: **S** small, **M** medium, **L** large. Inside a bundle, do the subtasks i
 **Already done:** private repo, Produck client (`src/router.ts`) with retries, clear errors and
 backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`).
 
-- [ ] 0.1 Write `src/types.ts` from section 3.
-- [ ] 0.2 Set up the Next.js website and check that it builds together with the existing code.
-- [ ] 0.3 Install every package we expect to need, so nobody has to edit `package.json` later.
-- [ ] 0.4 Save real API answers for all six types in `src/samples/api/`.
-- [ ] 0.5 Write one sample plan and one sample report, covering all four statuses, in `src/samples/`.
-- [ ] 0.6 Create a stand-in `runPlan(plan)` in `src/engine/index.ts` that returns the sample report.
+- [x] 0.1 Write `src/types.ts` from section 3.
+- [x] 0.2 Set up the Next.js website and check that it builds together with the existing code.
+- [x] 0.3 Install every package we expect to need, so nobody has to edit `package.json` later.
+- [x] 0.4 Save real API answers for all six types in `src/samples/api/`.
+- [x] 0.5 Write one sample plan and one sample report, covering all four statuses, in `src/samples/`.
+- [x] 0.6 Create a stand-in `runPlan(plan)` in `src/engine/index.ts` that returns the sample report.
       Do the same for the three plan functions that Bundle D will fill in: `validatePlan`
       (`src/plan/validate.ts`), `findAffected` (`src/plan/ripple.ts`), and `readPlanFile` and
       `writePlanFile` (`src/plan/file.ts`). Bundles E, G and H can then call them from the start.
-- [ ] 0.7 Create `src/checkers/index.ts`, listing six placeholder checkers, one file each.
-- [ ] 0.8 Create empty pages, the shared layout, and the colours for each status.
+- [x] 0.7 Create `src/checkers/index.ts`, listing six placeholder checkers, one file each.
+- [x] 0.8 Create empty pages, the shared layout, and the colours for each status.
 - [ ] 0.9 Push to `main`. Everyone pulls and runs `npm install`, `npm test` and `npm run dev`.
 
 **Done when:** all three of us can open the website locally and see the sample report data.
@@ -190,6 +135,9 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 
 - [ ] A1 Exchange rate: currency codes in, rate out. Backup: Frankfurter's `/rates` route.
 - [ ] A2 Package security: package, version and ecosystem in, number of known vulnerabilities out.
+      **Careful:** OSV gives the same empty answer for a safe package and for one that does not exist.
+      Confirm the package first by reading its deps.dev page through Firecrawl. It takes about 3
+      seconds. See `package-exists.json` and `package-missing.json`: `metadata.statusCode` is 200 or 404.
 - [ ] A3 Paper status: DOI in, retracted or not out. Accept a DOI typed as a full link.
 - [ ] A4 Clear messages for bad input, such as an unknown currency or a DOI that does not exist.
 - [ ] A5 Tests for each type: a normal answer, an empty answer, and a badly formed answer.
@@ -201,10 +149,12 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 **Works from:** the saved API answers in `src/samples/api/`
 
 - [ ] B1 Place lookup: a place name in, coordinates out. Show which place was matched.
-- [ ] B2 Weather: place and days ahead in, rainfall in mm out. Reject dates beyond the forecast range.
+- [ ] B2 Weather: place and number of days in (1 to 16), total rainfall in mm out.
 - [ ] B3 Road distance: two places in, km out.
 - [ ] B4 Company status: exact legal name in, registration status out. Missing from GLEIF means
-      "couldn't check", because many real companies are not listed there.
+      "couldn't check", because many real companies are not listed there. **Careful:** GLEIF also
+      returns similar names, such as "Caerus Infosys Limited". Accept only the same name, ignoring
+      capital letters. See `company-active.json`.
 - [ ] B5 Tests for each type, including a place name that matches several cities.
 
 **Done when:** tests pass using saved answers, and a wrong company match is never accepted.
@@ -358,7 +308,7 @@ Write your name before you start. Pick any free bundle.
 
 | Bundle | Size | Good for someone who likes | Owner | Status |
 |---|---|---|---|---|
-| Phase 0 | M | Setup | | |
+| Phase 0 | M | Setup | | Done |
 | A. Money, software and research checks | M | APIs and data | | |
 | B. Company, weather and distance checks | M | APIs and data | | |
 | C. The engine | L | Backend logic | | |
@@ -383,5 +333,6 @@ the Produck panel or the failure handling.
 | A wrong "Holds" result | Checkers reject doubtful answers, and Bundle J looks for this |
 | A service is down during judging | Retry, use a backup where we have one, else say "couldn't check" |
 | Only the exchange rate has a tested backup so far | Bundles A and B add others only if they are equally trustworthy |
+| OpenAlex's free daily allowance is small and shared | Reuse recent answers (Bundle G), and use saved samples in tests |
 | Our Produck key gets overused | Visitor limits and reuse of recent answers (Bundle G) |
 | We run out of time | No new features after Phase 2, and the drop list in section 5 |
