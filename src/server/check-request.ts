@@ -66,10 +66,27 @@ export function requestPolicy(env: Readonly<Record<string, string | undefined>>)
     visitor(request: Request) {
       const ip = onVercel ? request.headers.get("x-vercel-forwarded-for") : null;
       if (!ip || ip.includes("%") || !isIP(ip)) return "anonymous";
-      // Normalize IPv6 spelling, including compressed addresses.
-      return isIP(ip) === 6 ? new URL(`http://[${ip}]`).hostname : ip;
+      return isIP(ip) === 6 ? ipv6Visitor(ip) : ip;
     },
   };
+}
+
+/** One connection usually owns a whole /64, so its first 64 bits are the visitor. */
+function ipv6Visitor(ip: string): string {
+  // The URL parser gives one spelling: hex groups only, with at most one "::" for a run of zeros.
+  const [head, tail = ""] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const groups = [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end];
+  // ::ffff:a.b.c.d is an IPv4 caller, not one of the many sharing the all-zero /64.
+  if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    const bytes = groups.slice(6).flatMap((group) => {
+      const value = parseInt(group, 16);
+      return [value >> 8, value & 255];
+    });
+    return bytes.join(".");
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
 }
 
 export async function readJson(request: Request, timeoutMs = BODY_TIMEOUT_MS): Promise<unknown> {

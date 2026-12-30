@@ -6,50 +6,9 @@ const PUBLIC_ORIGINS = new Set([
   "https://api.gleif.org", "https://open-meteo.com", "https://graphhopper.com", "https://www.graphhopper.com",
 ]);
 
-const DIAGNOSTICS = new Set([
-  "No answer in time",
-  "Produck rejected our key",
-  "This data source needs to be connected in Produck",
-  "The data source is limiting requests right now",
-  "The data source has no answer for this",
-  "The data source did not accept this input",
-  "The data source is having problems",
-  "Produck could not be reached",
-  "Produck could not finish this request",
-  "Search found no route we can use",
-  "Search did not answer",
-  "Remembered from an earlier search",
-  "Search found no route we can use, so we used a tested one",
-  "Search did not answer, so we used a tested one",
-  "The service was busy",
-  "The company register did not answer in time",
-  "OpenAlex doesn't say whether this paper is retracted",
-  "OpenAlex sent an answer we couldn't read",
-  "OpenAlex has no paper with this DOI",
-  "OSV and deps.dev disagree about whether this version has vulnerabilities",
-  "OSV sent an answer we couldn't read",
-  "The deps.dev page took too long",
-  "The deps.dev page couldn't be read",
-  "Open-Meteo found no exact match for this place",
-  "Several places match this name. Add or change the region or country after a comma",
-  "Open-Meteo did not provide valid coordinates for this place",
-  "Open-Meteo sent a place lookup we couldn't read",
-  "Open-Meteo did not identify the place's time zone",
-  "Open-Meteo did not provide a complete daily rainfall forecast in millimetres",
-  "Open-Meteo returned a forecast in a different time zone",
-  "Open-Meteo's forecast doesn't reach that far yet. Try 15 days",
-  "Open-Meteo's forecast does not start on the date we asked for",
-  "Open-Meteo returned inconsistent coordinates for the same place",
-  "GraphHopper did not provide a usable driving route",
-  "GraphHopper found no driving route between these places",
-  "GraphHopper did not provide a valid driving distance between these places",
-  "GLEIF did not provide a complete, readable company search",
-  "GLEIF does not report whether this legal entity is active",
-  "Too many companies match this name. Enter the full legal name",
-  "GLEIF lists more than one legal entity with this exact name",
-  "GLEIF has no legal entity with this exact name",
-]);
-
+// The engine writes every reason and trace message itself and never copies provider text into them
+// (see explain() in ../engine/run.ts), so they are safe to show. Only their size and characters are limited.
+const MESSAGE_LENGTH = 300;
 const PUBLIC_QUERY = new Set(["ecosystem", "q", "filter"]);
 const ROUTE_ID = /^[a-z0-9-]+:(?:get|post):\/[a-z0-9_./{}-]*$/i;
 
@@ -77,7 +36,7 @@ function publicTrace({ action, need, routeId, outcome, ms, message }: TraceStep)
     ...(route && { routeId: route, service: route.split(":")[0] }),
     outcome,
     ms,
-    ...(message && DIAGNOSTICS.has(message) && { message }),
+    ...(message && { message: publicText(message, MESSAGE_LENGTH) }),
   };
 }
 
@@ -85,7 +44,8 @@ function publicResult(result: CheckResult, assumptionId: string): CheckResult {
   const { actual, status, unit, matched, limitUsed, checkedAt, trace, reason } = result;
   const base = { assumptionId, status, checkedAt, trace: trace.map(publicTrace) };
   if (status === "unchecked") {
-    return { ...base, reason: reason && DIAGNOSTICS.has(reason) ? reason : "The data source could not verify this assumption" };
+    const shown = reason ? publicText(reason, MESSAGE_LENGTH) : "The data source could not verify this assumption";
+    return { ...base, reason: shown };
   }
   return {
     ...base,

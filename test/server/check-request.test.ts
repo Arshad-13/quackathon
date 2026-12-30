@@ -89,3 +89,20 @@ test("uses a single Vercel-supplied IP only in the managed environment", () => {
   assert.equal(vercel.visitor(request("203.0.113.10, 203.0.113.11")), "anonymous");
   assert.equal(vercel.visitor(request("2001:0db8:0:0:0:0:0:1")), vercel.visitor(request("2001:db8::1")));
 });
+
+test("counts an IPv6 /64 as one visitor and an IPv4-mapped address as that IPv4 address", () => {
+  const vercel = requestPolicy({ VERCEL: "1" });
+  const visitor = (ip: string) => vercel.visitor(new Request("https://app.example/api/check", {
+    headers: { "x-vercel-forwarded-for": ip },
+  }));
+  for (const [first, ...others] of [
+    ["2001:db8:1:2::1", "2001:0DB8:0001:0002:ffff:ffff:ffff:ffff", "2001:db8:1:2:3::", "2001:db8:1:2::203.0.113.1"],
+    ["2001:db8::1", "2001:db8:0:0:9::", "2001:db8::9:0:0:1"],
+    ["::1", "::", "0:0:0:0:1:2:3:4"],
+  ]) for (const other of others) assert.equal(visitor(other), visitor(first), other);
+  assert.notEqual(visitor("2001:db8:1:2::1"), visitor("2001:db8:1:3::1"));
+  assert.notEqual(visitor("2001:db8::1"), visitor("2001:0:db8::1"));
+  for (const ip of ["::ffff:203.0.113.1", "::FFFF:cb00:7101", "0:0:0:0:0:ffff:203.0.113.1", "0000::ffff:cb00:7101"])
+    assert.equal(visitor(ip), "203.0.113.1", ip);
+  assert.notEqual(visitor("::ffff:203.0.113.2"), visitor("::ffff:203.0.113.1"));
+});

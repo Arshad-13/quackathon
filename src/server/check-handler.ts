@@ -26,10 +26,11 @@ type CacheEntry = { body: string; expires: number };
 type Failure = { status: number; message: string; retry?: number };
 
 export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>, options: Options = {}) {
-  const now = options.now ?? Date.now;
+  // Only measures durations, on a clock that a corrected system time can't turn back.
+  const now = options.now ?? (() => performance.now());
   const policy = requestPolicy(options.env ?? process.env);
-  const admitRequest = rateLimit(120, 12, now);
-  const admitExecution = rateLimit(12, 3, now);
+  const admitRequest = rateLimit(120, 30, now);
+  const admitExecution = rateLimit(12, 6, now);
   const cache = new Map<string, CacheEntry>();
   const running = new Map<string, Promise<JobResult>>();
   const timeoutMs = options.executionTimeoutMs ?? EXECUTION_TIMEOUT_MS;
@@ -71,7 +72,7 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
 
     const visitor = policy.visitor(request);
     const retry = admitRequest(visitor);
-    if (retry) return failure({ status: 429, message: "Too many check requests. Try again shortly", retry });
+    if (retry) return limited("Too many check requests", retry);
     if (!acceptsJson(request.headers))
       return failure({ status: 415, message: "Use application/json with UTF-8 encoding" });
 
@@ -84,8 +85,9 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
       }
 
       // Validation rebuilds the plan in a fixed field order and strips unrecognized top-level fields.
-      // Include the full normalized plan, thresholds, and visitor scope in the cache identity.
-      const key = createHash("sha256").update(JSON.stringify([visitor, checked.plan])).digest("hex");
+      // The full normalized plan, thresholds included, is the cache identity. Visitors share it, because
+      // an answer only goes to someone who sent that same plan, and a popular example is then checked once.
+      const key = createHash("sha256").update(JSON.stringify(checked.plan)).digest("hex");
       const time = now();
       for (const [id, entry] of cache) if (entry.expires <= time) cache.delete(id);
       const saved = cache.get(key);
@@ -96,7 +98,7 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
       if (running.size >= MAX_EXECUTIONS)
         return failure({ status: 429, message: "FactLock is checking other plans. Try again shortly", retry: BUSY_RETRY_SECONDS });
       const wait = admitExecution(visitor);
-      if (wait) return failure({ status: 429, message: "Too many new plan checks. Try again shortly", retry: wait });
+      if (wait) return limited("Too many new plan checks", wait);
       return reportResponse((await start(key, checked.plan)).body, "miss");
     } catch (error) {
       if (error instanceof RequestProblem) return failure({ status: error.status, message: error.message });
@@ -120,6 +122,12 @@ function reportResponse(body: string, cache: "hit" | "shared" | "miss") {
   return new Response(body, {
     headers: { ...privateHeaders, "Content-Type": "application/json", "X-FactLock-Cache": cache },
   });
+}
+
+/** A person has to wait this out, so the message says how long. */
+function limited(problem: string, retry: number) {
+  const unit = retry === 1 ? "second" : "seconds";
+  return failure({ status: 429, message: `${problem}. Try again in ${retry} ${unit}`, retry });
 }
 
 function failure({ status, message, retry }: Failure) {

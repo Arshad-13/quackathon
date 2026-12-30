@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { checkers } from "../../src/checkers/index.ts";
+import { runChecks, type RunOptions } from "../../src/engine/run.ts";
 import { RouterError } from "../../src/router.ts";
 import { samplePlan } from "../../src/samples/plan.ts";
 import { sampleReport } from "../../src/samples/report.ts";
@@ -73,7 +75,7 @@ test("applies shared plan validation to malformed structures and accepts special
   assert.equal((await api(request(special))).status, 200);
 });
 
-test("reuses normalized identical reports with original timestamps and isolates visitor and threshold changes", async () => {
+test("shares normalized identical reports between visitors and keeps threshold changes apart", async () => {
   let calls = 0;
   let now = 0;
   const api = createCheckHandler(async (input) => { calls++; return report(input); }, { env, now: () => now });
@@ -88,13 +90,13 @@ test("reuses normalized identical reports with original timestamps and isolates 
   assert.equal(hit.headers.get("x-factlock-cache"), "hit");
   assert.deepEqual(await hit.json(), await first.json());
   assert.equal(calls, 1);
-  assert.equal((await api(request(plan, b))).headers.get("x-factlock-cache"), "miss");
+  assert.equal((await api(request(plan, b))).headers.get("x-factlock-cache"), "hit");
   const different: Plan = { ...plan, assumptions: [{ ...plan.assumptions[0], limit: { op: "<=", value: 50 } }] };
   assert.equal((await (await api(request(different, a))).json()).results[0].status, "broken");
-  assert.equal(calls, 3);
+  assert.equal(calls, 2);
   now += 120_000;
   assert.equal((await api(request(plan, a))).headers.get("x-factlock-cache"), "miss");
-  assert.equal(calls, 4);
+  assert.equal(calls, 3);
 });
 
 test("coalesces in-flight requests and limits active plans without consuming slots for duplicates", async () => {
@@ -106,8 +108,8 @@ test("coalesces in-flight requests and limits active plans without consuming slo
     await release.promise;
     return report(input);
   }, { env });
-  const first = api(request(plan));
-  const same = api(request(plan));
+  const first = api(request(plan, { "x-vercel-forwarded-for": "203.0.113.1" }));
+  const same = api(request(plan, { "x-vercel-forwarded-for": "203.0.113.2" }));
   const second = api(request({ ...plan, name: "Second" }));
   await entered.promise;
   const third = await api(request({ ...plan, name: "Third" }));
@@ -140,7 +142,7 @@ test("deduplicates equivalent assumptions and preserves distinct IDs and depende
   assert.deepEqual(result.affected, [{ partId: "trip", because: ["prototype"] }]);
 });
 
-test("failed and partial jobs are not cached and raw provider data never enters the response", async () => {
+test("failed and partial jobs are not cached and unknown fields never enter the response", async () => {
   let calls = 0;
   const sensitive = "provider token and upstream body";
   const api = createCheckHandler(async (input) => {
@@ -148,9 +150,9 @@ test("failed and partial jobs are not cached and raw provider data never enters 
     const result = report(input);
     if (calls === 2) {
       const fields = result.results[0];
-      Object.assign(fields, { status: "unchecked", reason: sensitive, privateData: sensitive,
+      Object.assign(fields, { status: "unchecked", privateData: sensitive,
         trace: [{ action: "execute", need: "Find data", routeId: "service:get:/route?token=x",
-          service: sensitive, outcome: "failed", ms: 2, message: sensitive, raw: sensitive }] });
+          service: sensitive, outcome: "failed", ms: 2, raw: sensitive }] });
     }
     return result;
   }, { env });
@@ -164,15 +166,56 @@ test("failed and partial jobs are not cached and raw provider data never enters 
   assert.equal((await api(request(plan))).headers.get("x-factlock-cache"), "hit");
 });
 
-test("preserves actionable public diagnostics from the current checkers", async () => {
-  const message = "Open-Meteo's forecast doesn't reach that far yet. Try 15 days";
+test("shows the engine's own reasons word for word and none of the router's text", async () => {
+  const secret = "sk-secret upstream body";
+  const router: RunOptions["router"] = {
+    findRoutes: async () => [],
+    async call<T>({ routeId }: { routeId: string }, options: Parameters<RunOptions["router"]["call"]>[1] = {}) {
+      options.onEvent?.({ label: routeId, attempt: 1, ms: 1, outcome: "retry", kind: "upstream", message: secret });
+      if (routeId.startsWith("frankfurter:")) throw new RouterError("not_found", routeId, secret, { status: 404 });
+      const body = routeId.startsWith("osv:") ? {} : { data: { metadata: { statusCode: 404 } } };
+      return { routeId, status: 200, body: body as T, truncated: false, attempts: 1 };
+    },
+  };
+  const [rate] = plan.assumptions;
+  const input: Plan = { ...plan, assumptions: [
+    { ...rate, id: "unknown", input: { base: "USD", quote: "ZZZ" } },
+    { ...rate, id: "same", input: { base: "USD", quote: "USD" } },
+    { id: "missing", type: "package_security", statement: "lodash is safe",
+      input: { ecosystem: "npm", name: "lodash", version: "99.0.0" }, limit: { op: "<=", value: 0 } },
+  ] };
+  const api = createCheckHandler(async (passed) => ({
+    plan: passed, checkedAt: time, affected: [], results: await runChecks(passed, { checkers, router }),
+  }), { env });
+  const response = await api(request(input));
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.ok(!body.includes(secret));
+  const { results }: PlanReport = JSON.parse(body);
+  assert.deepEqual(results.map(({ reason }) => reason), [
+    "Frankfurter has no rate for USD to ZZZ",
+    "Choose two different currencies",
+    "npm has no package lodash with version 99.0.0",
+  ]);
+  const messages = results[0].trace.map(({ message }) => message);
+  assert.ok(messages.includes("The data source is having problems"));
+  assert.ok(messages.includes("The data source has no answer for this"));
+});
+
+test("limits the length and characters of reasons and messages and explains a missing reason", async () => {
+  const long = "a\n" + "b".repeat(400);
+  const shown = "a " + "b".repeat(298);
   const api = createCheckHandler(async (input) => {
     const result = report(input);
-    Object.assign(result.results[0], { status: "unchecked", reason: message });
+    Object.assign(result.results[0], { status: "unchecked", reason: input.name === "Plan" ? long : undefined,
+      trace: [{ action: "search", need: "Find data", outcome: "failed", ms: 1, message: long }] });
     return result;
   }, { env });
-  const response = await api(request(plan));
-  assert.equal((await response.json()).results[0].reason, message);
+  const [result] = (await (await api(request(plan))).json()).results;
+  assert.equal(result.reason, shown);
+  assert.equal(result.trace[0].message, shown);
+  const other = await api(request({ ...plan, name: "Other" }));
+  assert.equal((await other.json()).results[0].reason, "The data source could not verify this assumption");
 });
 
 test("removes unsafe source links and blocks a configured key even if it appears in evidence", async () => {
@@ -222,8 +265,37 @@ test("enforces per-visitor and global sliding windows and permits requests after
 
 test("counts invalid allowed-origin requests and returns retry information", async () => {
   const api = createCheckHandler(async () => assert.fail("engine was called"), { env, now: () => 0 });
-  for (let index = 0; index < 12; index++) assert.equal((await api(request(null))).status, 400);
+  for (let index = 0; index < 30; index++) assert.equal((await api(request(null))).status, 400);
   const response = await api(request(null));
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("retry-after"), "60");
+  assert.equal((await response.json()).error, "Too many check requests. Try again in 60 seconds");
+});
+
+test("allows six new plans per visitor each minute and says how long to wait", async () => {
+  let now = 0;
+  const api = createCheckHandler(async (input) => report(input), { env, now: () => now });
+  const edited = (name: string) => api(request({ ...plan, name }));
+  for (let index = 0; index < 6; index++) assert.equal((await edited(`Edit ${index}`)).status, 200);
+  for (const [time, seconds, unit] of [[6_000, "54", "seconds"], [59_500, "1", "second"]] as const) {
+    now = time;
+    const response = await edited("One more");
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("retry-after"), seconds);
+    assert.equal((await response.json()).error, `Too many new plan checks. Try again in ${seconds} ${unit}`);
+  }
+});
+
+test("a changed system clock moves neither the cache lifetime nor the waiting time", async (t) => {
+  let wall = Date.now();
+  t.mock.method(Date, "now", () => wall);
+  const api = createCheckHandler(async (input) => report(input), { env });
+  await api(request(plan));
+  wall += 60 * 60_000;
+  assert.equal((await api(request(plan))).headers.get("x-factlock-cache"), "hit");
+  wall -= 2 * 60 * 60_000;
+  let response = await api(request(plan));
+  for (let index = 0; index < 30 && response.status === 200; index++) response = await api(request(plan));
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get("retry-after")) <= 60);
 });
