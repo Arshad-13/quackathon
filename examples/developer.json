@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Dependency release review",
+  "assumptions": [
+    {
+      "id": "lodash",
+      "type": "package_security",
+      "statement": "lodash 4.17.21 has zero known OSV advisories",
+      "input": {
+        "ecosystem": "npm",
+        "name": "lodash",
+        "version": "4.17.21"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 0
+      }
+    },
+    {
+      "id": "is-odd",
+      "type": "package_security",
+      "statement": "is-odd 3.0.1 has zero known OSV advisories",
+      "input": {
+        "ecosystem": "npm",
+        "name": "is-odd",
+        "version": "3.0.1"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 0
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "dependency-review",
+      "name": "Dependency review",
+      "dependsOn": [
+        "lodash",
+        "is-odd"
+      ]
+    },
+    {
+      "id": "release",
+      "name": "Release approval",
+      "dependsOn": [
+        "dependency-review"
+      ]
+    }
+  ]
+}
