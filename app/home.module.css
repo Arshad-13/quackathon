@@ -43,3 +43,8 @@
 .library button{grid-template-columns:30px 1fr 24px;padding:18px 0}
 .library button span{grid-area:2/2;font-size:14px}
 }
+.hero{grid-template-columns:minmax(0,49%) minmax(0,51%)}
+.stage{grid-template-columns:minmax(0,1fr);min-width:0}
+.reader{margin-bottom:24px}
+.world{width:min(112%,72svh)}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.world{width:min(109%,480px)}.reader{margin-bottom:104px}}
