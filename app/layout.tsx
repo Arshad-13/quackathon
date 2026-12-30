@@ -1,25 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import "@fontsource/bodoni-moda/latin-500.css";
+import "@fontsource/bodoni-moda/latin-500-italic.css";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./globals.css";
+import { Workspace } from "./components/Workspace";
 
 export const metadata: Metadata = {
   title: "FactLock",
-  description: "Tell it what your plan depends on, and it tells you when to rethink.",
+  description: "Check the assumptions behind your plan and see what needs attention.",
 };
-
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
-        <header className="site-header">
-          <Link href="/" className="site-name">FactLock</Link>
-          <nav aria-label="Main">
-            <Link href="/">Plan</Link>
-            <Link href="/results">Results</Link>
-          </nav>
-        </header>
-        <main>{children}</main>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(localStorage.getItem('factlock.theme')==='light')document.documentElement.dataset.theme='light'}catch{}",
+          }}
+        />
+        <Workspace>{children}</Workspace>
       </body>
     </html>
   );
