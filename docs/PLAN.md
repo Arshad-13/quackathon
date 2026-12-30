@@ -225,8 +225,9 @@ backups, key loading (`src/key.ts`), 13 tests, and a live check (`npm run smoke`
 - [ ] G5 Never send the key, or raw internal errors, to the browser.
 - [ ] G6 Tests for good, bad, oversized and too-frequent requests.
 
-**From the security review.** One valid plan can cause up to 120 requests to Produck when every
-service is failing, and can take about 50 seconds. So:
+**From the security review.** One valid plan can cause about 80 requests to Produck when all is well
+(10 company checks with common names), up to 480 in theory when services keep failing, and can take
+about 50 seconds. So count the requests to Produck, not only the visits, and:
 - Check the size of the request before reading it as JSON (G2).
 - Accept only `application/json`, and only from our own website, so other sites can't use our key.
 - Set an overall limit as well as one per visitor (G3), and run identical assumptions once (G4).
