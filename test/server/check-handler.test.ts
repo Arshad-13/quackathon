@@ -164,6 +164,17 @@ test("failed and partial jobs are not cached and raw provider data never enters 
   assert.equal((await api(request(plan))).headers.get("x-factlock-cache"), "hit");
 });
 
+test("preserves actionable public diagnostics from the current checkers", async () => {
+  const message = "Open-Meteo's forecast doesn't reach that far yet. Try 15 days";
+  const api = createCheckHandler(async (input) => {
+    const result = report(input);
+    Object.assign(result.results[0], { status: "unchecked", reason: message });
+    return result;
+  }, { env });
+  const response = await api(request(plan));
+  assert.equal((await response.json()).results[0].reason, message);
+});
+
 test("removes unsafe source links and blocks a configured key even if it appears in evidence", async () => {
   const key = "a-credential-for-testing";
   const api = createCheckHandler(async (input) => {
