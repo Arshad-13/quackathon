@@ -10,7 +10,7 @@ button{background:none;border:none;padding:0;display:inline-flex;align-items:cen
 button:disabled{opacity:.5;cursor:default}
 button:hover,a:hover,summary:hover{color:var(--accent)}
 button:active{transform:scale(.97)}
-button,a{transition:color .16s,background .2s,transform .18s}
+button,a{transition:color .16s,background .2s,transform .18s,translate .18s}
 svg{vertical-align:middle;flex-shrink:0}
 .lucide{width:18px;height:18px;stroke-width:1.7}
 :focus-visible{outline:2px solid var(--sea);outline-offset:4px}

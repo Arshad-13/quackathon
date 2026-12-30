@@ -20,10 +20,11 @@ export default function Results(){
  try{
  const plan=loadPlan();
  if(!plan){setError("Build a plan and choose Check plan to see its results.");return}
+ window.dispatchEvent(new Event("scan"));
  const response=await fetch("/api/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(plan),signal:AbortSignal.any([current.signal,AbortSignal.timeout(65000)])});
  const data=await response.json();
  if(!response.ok)throw new Error(data.error||"Unable to check this plan.");
- if(!current.signal.aborted)setReport(data)
+ if(!current.signal.aborted){setReport(data);window.dispatchEvent(new Event("verified"))}
  }catch(e){if(!current.signal.aborted)setError(e instanceof Error?e.message:"Check failed. Try again.")}
  finally{if(!current.signal.aborted)setBusy(false)}
  },[]);

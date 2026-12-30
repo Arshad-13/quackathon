@@ -49,8 +49,8 @@ export function Report({report,previous}:{report:PlanReport;previous?:PlanReport
  <header className="row">
  <div><span className="label">{demo?"Sample report":"Verification report"} / {dateText(report.checkedAt)}</span>
  <h1>{plan.name}</h1><p>{counts.holds} of {results.length} hold · {affectedCount} plan {affectedCount===1?"part":"parts"} affected</p></div>
- <div className={s.seal}>{demo?"Demo":verdict}</div></header>
- {demo&&<p className={s.demo}>Example readings from a fixed dataset. The server returns these values for every plan of the same check types. Live verification is pending.</p>}
+ <div className={s.seal}>{verdict}</div></header>
+ {demo&&<p className={s.demo}>These readings are examples for each check type. Live verification is pending.</p>}
  {limits.size>0&&<p className={s.demo}>Scenario preview · Your plan is unchanged. <button onClick={()=>setLimits(new Map())}>Reset limits</button></p>}
  <div className={s.counts}>{statuses.map(status=><button key={status} aria-pressed={status===filter} onClick={()=>{setFilter(status===filter?undefined:status);document.getElementById("evidence")?.scrollIntoView()}}><strong>{counts[status]}</strong><Badge status={status}/></button>)}</div>
  <section id="impact" className={s.impact}>

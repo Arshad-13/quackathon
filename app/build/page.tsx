@@ -23,6 +23,9 @@ function restore(){
  const parsed=readPlanFile(draft);
  if(parsed.ok)return parsed.plan;
  const empty=JSON.parse(draft);
+ if(typeof empty?.name==="string"&&!empty.name.trim()){
+ const unnamed=validatePlan({...empty,name:fresh.name});if(unnamed.ok)return {...unnamed.plan,name:""};
+ }
  if(typeof empty?.name==="string"&&empty.assumptions?.length===0&&Array.isArray(empty.parts)){
  const check=validatePlan({...empty,name:empty.name||fresh.name,assumptions:[{...samplePlan.assumptions[0],id:crypto.randomUUID()}]});
  if(check.ok)return {...check.plan,name:empty.name,assumptions:[]};
@@ -36,8 +39,8 @@ export default function Builder(){
  const {notify}=useIsland();
  const router=useRouter(),file=useRef<HTMLInputElement>(null),dialog=useRef<HTMLDialogElement>(null);
  function change(next:Plan){
- setPlan(next);setPanel(undefined);setError("");
- try{localStorage.setItem(draftKey,writePlanFile(next));setSaved(true)}
+ setPlan(next);setPanel(undefined);setError("");notify(null);
+ try{localStorage.setItem(draftKey,writePlanFile(next));setSaved(true);return true}
  catch{setSaved(false);setError("Browser storage is unavailable. Download your plan to keep it.")}
  }
  function replace(next:Plan,current=plan){
@@ -48,8 +51,14 @@ export default function Builder(){
  let initial=fresh;
  try{initial=restore();setSaved(!!localStorage.getItem(draftKey))}catch{setError("Could not restore the saved draft.")}
  setPlan(initial);
- if(new URLSearchParams(location.search).has("example")){
+ const query=new URLSearchParams(location.search);
+ if(query.has("example")){
  replace(samplePlan,initial);history.replaceState(history.state,"","/build")
+ }else if(query.has("check")){
+ const item=samplePlan.assumptions[Number(query.get("check"))];
+ if(item&&initial.assumptions.length<10)setPanel({kind:"edit",type:item.type,old:{...item,id:crypto.randomUUID()}});
+ else setError("Choose one of the six examples with room in your plan.");
+ history.replaceState(history.state,"","/build")
  }
  },[]);
  useEffect(()=>{
@@ -66,11 +75,11 @@ export default function Builder(){
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([writePlanFile(valid)],{type:"application/json"}));a.download="factlock.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
  }
  useEffect(()=>{
- function handleHash(){
- if(location.hash==="#import")file.current?.scrollIntoView({block:"center"});
+ function action(){
+ if(location.hash==="#import")document.getElementById("import")?.focus();
  if(location.hash==="#export")document.getElementById("export")?.focus();
  }
- handleHash();window.addEventListener("hashchange",handleHash);return()=>window.removeEventListener("hashchange",handleHash)
+ action();window.addEventListener("hashchange",action);return()=>window.removeEventListener("hashchange",action)
  },[]);
  async function read(f?:File){
  if(!f)return;
@@ -100,8 +109,8 @@ export default function Builder(){
  }
  function save(a:Assumption){
  const existing=plan.assumptions.some(item=>item.id===a.id);
- change({...plan,assumptions:existing?plan.assumptions.map(item=>item.id===a.id?a:item):[...plan.assumptions,a]});
- notify({text:"Saved locally"})
+ const stored=change({...plan,assumptions:existing?plan.assumptions.map(item=>item.id===a.id?a:item):[...plan.assumptions,a]});
+ if(stored)notify({text:"Saved locally"})
  }
  return <div className={"wrap "+s.desk} onDragOver={e=>{if(e.dataTransfer.types.includes("Files")){e.preventDefault();setDragging(true)}}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragging(false)}} onDrop={e=>{e.preventDefault();setDragging(false);void read(e.dataTransfer.files[0])}}>
  {dragging&&<div className={s.drop}>Drop factlock.json here</div>}

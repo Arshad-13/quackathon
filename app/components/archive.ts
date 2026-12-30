@@ -116,15 +116,20 @@ export function archive(canvas:HTMLCanvasElement){
  const move=(e:PointerEvent)=>{lastInput=time;const b=canvas.getBoundingClientRect();pointer.set((e.clientX-b.left)/b.width-.5,(e.clientY-b.top)/b.height-.5)};
  const reset=()=>pointer.set(0,0);
  canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerleave",reset);
- let lastIndex=-1,changed=0,lastInput=0,spin=0,frame=0,time=0,last=0,visible=true;
+ let zoom=0,lastIndex=-1,changed=0,lastInput=0,spin=0,frame=0,time=0,last=0,visible=true;
  const inspect=()=>{spin=1};
  window.addEventListener("inspect",inspect);
+ let dirty=true;
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
  function render(now:number){
  frame=requestAnimationFrame(render);
  if(!visible||now-last<(canvas.clientWidth<500?32:16))return;
+ const entering=canvas.dataset.enter==="true";
+ const frozen=reduced.matches||(!entering&&canvas.dataset.paused==="true");
+ if(frozen&&!dirty)return;
+ dirty=!frozen;
  const delta=Math.min(.06,(now-last)/1000);last=now;
- const still=reduced.matches||canvas.dataset.paused==="true";
+ const still=frozen;
  if(!still)time+=delta;
  const t=time;
  if(!still)spin=Math.max(0,spin-delta);
@@ -169,12 +174,21 @@ export function archive(canvas:HTMLCanvasElement){
  s.position.copy(path.getPoint(u));s.rotation.set(.25*Math.cos(t+i),.4*Math.sin(u*tau),.45*Math.sin(u*9));
  s.scale.setScalar(Math.min(1,u*10,(1-u)*10));
  });
+ if(entering&&!reduced.matches){
+ zoom=Math.min(1,zoom+delta/.76);
+ const progress=T.MathUtils.smoothstep(zoom,0,1);
+ book.rotation.x=.56+progress*.95;
+ camera.zoom=1+progress*3.8;
+ camera.position.set(-progress*1.16,-progress*2.09,12);
+ camera.updateProjectionMatrix();
+ }
  renderer.render(scene,camera);
  }
- const resize=new ResizeObserver(()=>{renderer.setPixelRatio(Math.min(2,window.devicePixelRatio));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false)});
+ const observer=new MutationObserver(()=>{dirty=true});observer.observe(canvas,{attributes:true,attributeFilter:["data-index","data-paused","data-enter"]});observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+ const resize=new ResizeObserver(()=>{dirty=true;renderer.setPixelRatio(Math.min(2,window.devicePixelRatio));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false)});
  resize.observe(canvas);
  const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting});view.observe(canvas);
  render(performance.now()+40);
- return ()=>{cancelAnimationFrame(frame);view.disconnect();resize.disconnect();window.removeEventListener("inspect",inspect);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",reset);scene.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose()}});renderer.dispose()}
+ return ()=>{cancelAnimationFrame(frame);observer.disconnect();view.disconnect();resize.disconnect();window.removeEventListener("inspect",inspect);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",reset);scene.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose()}});renderer.dispose()}
 }
 

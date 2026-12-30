@@ -14,13 +14,13 @@ const values=["₹93.50","2 found","On record","Timed out","0 mm","141.7 km"];
 export default function Home(){
  const canvas=useRef<HTMLCanvasElement>(null);
  const [index,setIndex]=useState(0),[paused,setPaused]=useState(false),[ready,setReady]=useState(false),[enter,setEnter]=useState(false);
- const start=useRef(0);
+ const start=useRef(0),pending=useRef<number|undefined>(undefined);
  const router=useRouter();
  useEffect(()=>{
  let stop:(()=>void)|undefined,active=true;
  if(matchMedia("(prefers-reduced-motion: reduce)").matches)setPaused(true);
  import("./components/archive").then(({archive})=>{if(active&&canvas.current){stop=archive(canvas.current);setReady(true)}}).catch(()=>setReady(false));
- return ()=>{active=false;stop?.()}
+ return ()=>{active=false;stop?.();window.clearTimeout(pending.current)}
  },[]);
  useEffect(()=>{
  if(paused)return;
@@ -30,7 +30,7 @@ export default function Home(){
  
  function open(e:React.MouseEvent<HTMLAnchorElement>){
  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
- e.preventDefault();const url=e.currentTarget.href;setEnter(true);setTimeout(()=>router.push(url),690)
+ e.preventDefault();const url=e.currentTarget.href;if(enter)return;setEnter(true);pending.current=window.setTimeout(()=>router.push(url),810)
  }
  return <div className={enter?styles.enter:""}>
  <section className={styles.hero}>
@@ -43,11 +43,11 @@ export default function Home(){
  <div className={styles.stage}>
  <div className={styles.world}>
  {!ready&&<img src="/pip.svg" alt="" className={styles.poster}/>}
- <canvas aria-label="Pip inspecting the archive. Click or swipe to inspect another example." data-paused={paused} data-index={index} data-status={sampleReport.results[index].status} ref={canvas} onPointerDown={e=>{start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>select(index+(e.clientX-start.current>25?-1:1))}/>
+ <canvas aria-label="Pip inspecting the archive. Click or swipe to inspect another example." data-enter={enter} data-paused={paused} data-index={index} data-status={sampleReport.results[index].status} ref={canvas} onPointerDown={e=>{start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>select(index+(e.clientX-start.current>25?-1:1))}/>
  </div>
  <div className={styles.reader}>
  <button aria-label="Previous example" onClick={()=>select(index-1)}><ChevronLeft/></button>
- <div key={index}><span className="label">Pip’s examples / {index+1} of 6</span><strong>{copy[index]}</strong>
+ <div key={index}><span className="label">Pip’s examples / {index+1} of 6</span><strong><Link href={"/build?check="+index} onFocus={()=>setPaused(true)} title="Use this assumption">{copy[index]} <ArrowUpRight size={14}/></Link></strong>
  <span className={paused?"":styles.scanned}>{values[index]} <Badge status={sampleReport.results[index].status}/></span></div>
  <button aria-label="Next example" onClick={()=>select(index+1)}><ChevronRight/></button>
  <button aria-label={paused?"Play examples":"Pause examples"} onClick={()=>setPaused(!paused)}>{paused?<Play/>:<Pause/>}</button>
