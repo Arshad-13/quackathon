@@ -2,7 +2,9 @@
 
 **Tell it what your plan depends on, and it tells you when to rethink.**
 
-TODO: add the live site address and the video link.
+**Live site: [factlock.vercel.app](https://factlock.vercel.app)**
+
+TODO: add the video link.
 
 FactLock checks the assumptions your plan depends on. Give each assumption a limit, link it to the parts of the plan it supports, and see what needs revisiting when the evidence changes.
 
@@ -18,7 +20,7 @@ For example, a team preparing a release can check its pinned dependencies for kn
 
 ## Try it locally
 
-Use Node.js 24 or newer. From the repository root:
+Use Node.js 24. From the repository root:
 
 ```sh
 npm ci

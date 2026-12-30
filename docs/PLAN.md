@@ -265,14 +265,14 @@ about 50 seconds. So count the requests to Produck, not only the visits, and:
 
 ### Phase 2: Connect (one person, others on call)
 
-- [ ] 2.1 Merge the pull requests: A, B, C and D first, then G and H, then E, F and I.
+- [x] 2.1 Merge the pull requests: A, B, C and D first, then G and H, then E, F and I.
 - [x] 2.2 Point `runPlan` at the real engine, with the real checkers and ripple effect. Create one
       `Router` and keep it, so found routes are remembered. Give it `timeoutMs: 8000`, so that a slow
       service leaves time for a retry or a backup within the 25-second limit of each check.
-- [ ] 2.3 Connect the builder page to `/api/check`, and the answer to the results page.
-- [ ] 2.4 Run the three example plans with live data, and compare them with the expected results.
-- [ ] 2.5 Put the website on Vercel, with the Produck key added as a secret setting.
-- [ ] 2.6 Repeat 2.4 on the live website.
+- [x] 2.3 Connect the builder page to `/api/check`, and the answer to the results page.
+- [x] 2.4 Run the three example plans with live data, and compare them with the expected results.
+- [x] 2.5 Put the website on Vercel, with the Produck key added as a secret setting.
+- [x] 2.6 Repeat 2.4 on the live website.
 
 **Done when:** all three example plans work on the live website.
 
@@ -322,14 +322,14 @@ Write your name before you start. Pick any free bundle.
 |---|---|---|---|---|
 | Phase 0 | M | Setup | | Done |
 | A. Money, software and research checks | M | APIs and data | Arshad | Done |
-| B. Company, weather and distance checks | M | APIs and data | Manav | |
+| B. Company, weather and distance checks | M | APIs and data | Manav | Done |
 | C. The engine | L | Backend logic | Arshad | Done |
 | D. Plan files and ripple effect | S | Small logic puzzles | Arshad | Done |
-| E. Plan builder page | L | Frontend | Aayush | |
-| F. Results page | L | Frontend and design | Aayush | |
-| G. Web API and safety | M | Backend and security | Manav | |
-| H. Daily checks and badge | M | Automation | Manav | |
-| I. Examples and story | M | Writing and testing | Manav | |
+| E. Plan builder page | L | Frontend | Aayush | Done |
+| F. Results page | L | Frontend and design | Aayush | Done |
+| G. Web API and safety | M | Backend and security | Manav | Done |
+| H. Daily checks and badge | M | Automation | Manav | Done |
+| I. Examples and story | M | Writing and testing | Manav | Done |
 
 **Agreed split:** Arshad takes A + C + D, Aayush takes E + F, and Manav takes B + G + H + I.
 
