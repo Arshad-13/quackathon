@@ -101,8 +101,13 @@ function checkInput(raw: unknown, type: AssumptionType, where: string, report: R
     const trimmed = typeof text === "string" ? text.trim() : "";
     if (trimmed === "") fail(`fill in "${label}"`);
     else if (trimmed.length > 200) fail(`make "${label}" 200 characters or shorter`);
-    else if (options && !options.includes(trimmed)) fail(`"${label}" must be one of ${options.join(", ")}`);
-    else input[name] = trimmed;
+    else if (!options) input[name] = trimmed;
+    else {
+      // The checkers accept any letter case, so we do too, and keep the official spelling.
+      const option = options.find((known) => known.toLowerCase() === trimmed.toLowerCase());
+      if (option === undefined) fail(`"${label}" must be one of ${options.join(", ")}`);
+      else input[name] = option;
+    }
   }
   for (const key of Object.keys(raw))
     if (!fields.some(({ name }) => name === key)) fail(`"${shorten(key)}" is not used by this kind of check`);

@@ -148,7 +148,17 @@ test("input holds exactly the checker's fields", () => {
 
 test("fields with options accept only those", () => {
   accepts((p) => (p.assumptions[1].input.ecosystem = " PyPI "));
-  rejects((p) => (p.assumptions[1].input.ecosystem = "NPM"), /must be one of npm, PyPI/);
+  rejects((p) => (p.assumptions[1].input.ecosystem = "pip"), /must be one of npm, PyPI/);
+});
+
+test("options match in any letter case and come back spelled officially", () => {
+  for (const [typed, official] of [["pypi", "PyPI"], ["NPM", "npm"], [" CRATES.IO ", "crates.io"]]) {
+    const plan = copy();
+    plan.assumptions[1].input.ecosystem = typed;
+    const found = validatePlan(plan);
+    assert.equal(found.ok && found.plan.assumptions[1]!.input.ecosystem, official);
+    assert.equal(plan.assumptions[1].input.ecosystem, typed);
+  }
 });
 
 test("number limits take a finite number, at most or at least", () => {
