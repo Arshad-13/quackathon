@@ -1,8 +1,9 @@
 /** Calls the live router: a working chain, a fallback, and each common failure. */
+import { loadKey } from "../src/key.ts";
 import { Router, RouterError, type CallRequest } from "../src/router.ts";
 
 const router = new Router({
-  apiKey: process.env.PRODUCK_API_KEY ?? "",
+  apiKey: loadKey(),
   onEvent: (e) => console.log(`  ${e.outcome.padEnd(6)} ${e.label} #${e.attempt} ${e.ms}ms ${e.message ?? ""}`),
 });
 
