@@ -4,6 +4,8 @@ import type { Step, TraceStep } from "../types.ts";
 export type RouteFinder = Pick<Router, "findRoutes">;
 
 const REMEMBER_MS = 10 * 60_000;
+// Retries included. Short, so a slow search still leaves a check time to try a backup.
+const SEARCH_MS = 6_000;
 type Memory = Map<string, { routes: Promise<FoundRoute[]>; until: number }>;
 const memories = new WeakMap<RouteFinder, Memory>();
 
@@ -15,6 +17,7 @@ export async function discover(
   router: RouteFinder,
   record: (step: TraceStep) => void,
   now: () => number = Date.now,
+  searchMs = SEARCH_MS,
 ): Promise<string[]> {
   const { need, accept, backupRouteIds } = step;
   const started = now();
@@ -33,7 +36,8 @@ export async function discover(
   let problem = "Search found no route we can use";
   let kind: ErrorKind = "not_found";
   try {
-    const search = recall(need, router, now, () => add("retry", undefined, "Search did not answer"));
+    const onRetry = () => add("retry", undefined, "Search did not answer");
+    const search = recall(need, router, now, searchMs, onRetry);
     remembered = search.remembered;
     found = (await search.routes).find(({ routeId }) => accept(routeId))?.routeId;
   } catch (error) {
@@ -44,7 +48,8 @@ export async function discover(
     }
     problem = "Search did not answer";
     // Without a backup, the user should hear that the search failed, not that the data is missing.
-    kind = error instanceof RouterError ? error.kind : "router";
+    // Anything else is our own time limit running out.
+    kind = error instanceof RouterError ? error.kind : "network";
   }
 
   if (found) {
@@ -60,16 +65,27 @@ export async function discover(
 }
 
 /** Checks that need the same thing share one search. Failed and empty searches are forgotten. */
-function recall(need: string, router: RouteFinder, now: () => number, onRetry: () => void) {
+function recall(need: string, router: RouteFinder, now: () => number, searchMs: number, onRetry: () => void) {
   let memory = memories.get(router);
   if (!memory) memories.set(router, (memory = new Map()));
   const known = memory.get(need);
   if (known && known.until > now()) return { routes: known.routes, remembered: true };
 
   const onEvent: CallOptions["onEvent"] = ({ outcome }) => outcome === "retry" && onRetry();
-  const entry = { routes: router.findRoutes(need, { onEvent }), until: now() + REMEMBER_MS };
+  const signal = AbortSignal.timeout(searchMs);
+  // inTime too, in case a router does not listen to the signal.
+  const routes = inTime(router.findRoutes(need, { onEvent, signal }), signal);
+  const entry = { routes, until: now() + REMEMBER_MS };
   memory.set(need, entry);
   const forget = () => void (memory.get(need) === entry && memory.delete(need));
   entry.routes.then((routes) => routes.length || forget(), forget);
   return { routes: entry.routes, remembered: false };
+}
+
+/** Stops waiting for work when the signal aborts, even if the work itself carries on. */
+export function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    work.then(resolve, reject);
+  });
 }

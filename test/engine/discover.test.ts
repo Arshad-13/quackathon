@@ -136,3 +136,25 @@ test("forgets a remembered route after a while", async () => {
   assert.equal((await run(router, STEP, now)).routes[0], "good:get:/2");
   assert.equal(searches.length, 2);
 });
+
+test("gives up on a slow search and uses the backups, even if the router ignores the signal", async () => {
+  let signal: AbortSignal | undefined;
+  let searches = 0;
+  const router: RouteFinder = {
+    findRoutes(_need, options) {
+      searches += 1;
+      signal = options?.signal;
+      return new Promise(() => {});
+    },
+  };
+  const trace: TraceStep[] = [];
+  const search = (step = STEP) => discover(step, router, (entry) => trace.push(entry), Date.now, 20);
+  // The limit's timer does not keep Node running, so hold it open here.
+  const alive = setTimeout(() => {}, 5000);
+  assert.deepEqual(await search(), STEP.backupRouteIds);
+  assert.equal(signal?.aborted, true);
+  assert.equal(trace[0].message, "Search did not answer, so we used a tested one");
+  await assert.rejects(search({ ...STEP, backupRouteIds: [] }), (error: RouterError) => error.kind === "network");
+  clearTimeout(alive);
+  assert.equal(searches, 2, "a search that timed out is not remembered");
+});

@@ -1,7 +1,7 @@
 import { RouterError, type ErrorKind, type Router } from "../router.ts";
 import { CheckProblem, type Assumption, type AssumptionType, type Checker } from "../types.ts";
 import type { CheckResult, Plan, Step, Tools, TraceStep } from "../types.ts";
-import { discover, serviceOf } from "./discover.ts";
+import { discover, inTime, serviceOf } from "./discover.ts";
 import { judge } from "./judge.ts";
 
 export type RunOptions = {
@@ -41,21 +41,21 @@ export async function runChecks(plan: Plan, options: RunOptions): Promise<CheckR
 async function checkOne(assumption: Assumption, options: RunOptions): Promise<CheckResult> {
   const { checkers, router, timeLimitMs = 25_000 } = options;
   const { id: assumptionId, type, input, limit } = assumption;
-  const trace: TraceStep[] = [];
   const signal = AbortSignal.timeout(timeLimitMs);
-  // Copies the trace, because a call that ran out of time may still add to it.
+  const log = traceLog(signal);
+  // Copies the trace, because a call the checker did not wait for may still add to it.
   const finish = (result: Pick<CheckResult, "status"> & Partial<CheckResult>): CheckResult => ({
     assumptionId,
     ...result,
     checkedAt: new Date().toISOString(),
-    trace: [...trace],
+    trace: [...log.trace],
   });
   try {
     const checker = Object.hasOwn(checkers, type) ? checkers[type] : undefined;
     if (!checker) throw new CheckProblem("FactLock can't check this kind of assumption");
     const problem = checker.validate(input);
     if (problem) throw new CheckProblem(problem);
-    const tools: Tools = { use: (step) => use(step, router, signal, (entry) => trace.push(entry)) };
+    const tools: Tools = { use: (step) => use(step, router, signal, log) };
     const { actual, unit, source, matched } = await inTime(checker.read(input, tools), signal);
     return finish({
       ...judge(limit, actual),
@@ -69,20 +69,41 @@ async function checkOne(assumption: Assumption, options: RunOptions): Promise<Ch
   }
 }
 
+/** The trace of one check. When time runs out it notes the steps still running, then takes no more. */
+function traceLog(signal: AbortSignal) {
+  const trace: TraceStep[] = [];
+  const running = new Set<() => TraceStep>();
+  // Added before any call listens to the signal, so it hears the abort first.
+  const cutOffAll = () => trace.push(...[...running].map((cutOff) => cutOff()));
+  signal.addEventListener("abort", cutOffAll, { once: true });
+  return {
+    trace,
+    record: (entry: TraceStep) => void (signal.aborted || trace.push(entry)),
+    start(step: Pick<TraceStep, "action" | "need" | "service" | "routeId">) {
+      let started = Date.now();
+      const cutOff = (): TraceStep =>
+        ({ ...step, outcome: "failed", ms: Date.now() - started, message: TOO_SLOW });
+      running.add(cutOff);
+      return { restart: () => void (started = Date.now()), end: () => void running.delete(cutOff) };
+    },
+  };
+}
+
 /** Runs one step on the first route that works, and records everything Produck did. */
 async function use(
   step: Step,
   router: RunOptions["router"],
   signal: AbortSignal,
-  record: (entry: TraceStep) => void,
+  log: ReturnType<typeof traceLog>,
 ): Promise<unknown> {
   const { need, request } = step;
-  const routeIds = await discover(step, router, record);
+  const search = log.start({ action: "search", need });
+  const routeIds = await discover(step, router, log.record).finally(search.end);
   const errors: RouterError[] = [];
   for (const [index, routeId] of routeIds.entries()) {
     signal.throwIfAborted();
     const add = (outcome: TraceStep["outcome"], ms: number, message?: string) =>
-      record({
+      log.record({
         action: "execute",
         need,
         service: serviceOf(routeId),
@@ -92,13 +113,16 @@ async function use(
         ...(message && { message }),
       });
     let ms = 0;
+    const running = log.start({ action: "execute", need, service: serviceOf(routeId), routeId });
     try {
       // A checker only reads data, so every step is safe to repeat.
       const result = await router.call({ routeId, ...request, idempotent: true }, {
         signal,
         onEvent: (event) => {
           ms = event.ms;
-          if (event.outcome === "retry") add("retry", ms, event.kind && REASONS[event.kind]);
+          if (event.outcome !== "retry") return;
+          add("retry", ms, event.kind && REASONS[event.kind]);
+          running.restart();
         },
       });
       // A cut-off answer could make a broken assumption look fine.
@@ -109,24 +133,26 @@ async function use(
       const error = caught instanceof RouterError ? caught : new RouterError("router", routeId, String(caught));
       errors.push(error);
       const last = error.kind === "auth" || index === routeIds.length - 1;
-      add(last ? "failed" : "backup", ms, signal.aborted ? TOO_SLOW : REASONS[error.kind]);
+      add(last ? "failed" : "backup", ms, REASONS[kindOf(error)]);
       if (error.kind === "auth") throw error;
+    } finally {
+      running.end();
     }
   }
-  // "Your input is wrong" tells the user more than "the backup is down".
-  throw errors.find(({ kind }) => kind === "bad_request" || kind === "not_found") ?? errors.at(-1);
+  // What the service itself said tells the user most, above all "your input is wrong".
+  const answered = errors.filter(({ status }) => status !== undefined);
+  const aboutInput = answered.find(({ kind }) => kind === "bad_request" || kind === "not_found");
+  throw aboutInput ?? answered.at(-1) ?? errors.at(-1);
 }
 
-function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-    work.then(resolve, reject);
-  });
+/** Without a status, "not found" is about Produck's route, not about the data. */
+function kindOf({ kind, status }: RouterError): ErrorKind {
+  return kind === "not_found" && status === undefined ? "router" : kind;
 }
 
 function reasonFor(error: unknown): string {
   if (error instanceof CheckProblem) return error.message;
-  if (error instanceof RouterError) return REASONS[error.kind];
+  if (error instanceof RouterError) return REASONS[kindOf(error)];
   console.error("A checker failed unexpectedly:", error);
   return "Something went wrong in this check";
 }

@@ -67,7 +67,9 @@ function router(acts: Record<string, Act>) {
       for (const kind of retries) emit("retry", 11, kind);
       if (fail) {
         emit("failed", 22, fail);
-        throw new RouterError(fail, routeId, SECRET);
+        // A service's own error carries its status.
+        const status = { not_found: 404, bad_request: 400, upstream: 503 }[fail as string];
+        throw new RouterError(fail, routeId, SECRET, { status });
       }
       emit("ok", 33);
       return { routeId, status: 200, body: body as T, truncated, attempts: retries.length + 1 };
@@ -266,4 +268,113 @@ test("works with the real Router from search to answer", async () => {
   assert.equal(codes.length, 5);
   assert.ok(!JSON.stringify(result).includes(SECRET));
   assert.ok(!JSON.stringify(result).includes("secret-key"));
+});
+
+type Answer = { status: number; body?: unknown } | { error: string };
+
+/** The real Router with a fake fetch. `execute` answers each call in turn, or never if it has none left. */
+function realRouter(routeIds: string[], execute: Answer[]) {
+  const signals: AbortSignal[] = [];
+  const reply = (result: unknown) =>
+    new Response(JSON.stringify({ result: { structuredContent: { result, error: null } } }));
+  const real = new Router({
+    apiKey: "secret-key",
+    sleep: async () => {},
+    fetch: async (_url, init) => {
+      const { params } = JSON.parse(String(init?.body));
+      if (params.name === "search") return reply(routeIds.map((routeId) => ({ routeId, service: "s" })));
+      const signal = init?.signal as AbortSignal;
+      signals.push(signal);
+      const answer = execute.shift();
+      if (answer) return reply(answer);
+      return new Promise<Response>((_resolve, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+      );
+    },
+  });
+  return { real, signals };
+}
+
+/** Runs one check against a time limit. The limit's timer does not keep Node running, so this does. */
+async function timed(one: Checker, router: RunOptions["router"]) {
+  const alive = setTimeout(() => {}, 5000);
+  const [result] = await runChecks(plan(), { checkers: checkers(one), router, timeLimitMs: 40 });
+  clearTimeout(alive);
+  return result;
+}
+
+test("retries a POST route, because a check only reads", async () => {
+  const post = "found:post:/x";
+  const { real } = realRouter([post], [{ status: 503 }, { status: 200, body: 1 }]);
+  const one = checker(async (_input, tools) => {
+    const step = { need: "a posted number", accept: () => true, backupRouteIds: [], request: {} };
+    return reading((await tools.use(step)) as number);
+  });
+  const [result] = await runChecks(plan(), { checkers: checkers(one), router: real });
+  assert.equal(result.status, "holds");
+  assert.deepEqual(result.trace.map((entry) => entry.outcome), ["ok", "retry", "ok"]);
+});
+
+test("cancels the request of a check that ran out of time, and shows it in the trace", async () => {
+  const { real, signals } = realRouter([FOUND], [{ status: 503 }]);
+  const result = await timed(asking(), real);
+  assert.equal(signals.at(-1)?.aborted, true);
+  // Let the cancelled call finish failing: it must add nothing.
+  await delay(10);
+  assert.equal(result.reason, "No answer in time");
+  assert.deepEqual(
+    result.trace.map((entry) => [entry.action, entry.outcome, entry.routeId]),
+    [
+      ["search", "ok", FOUND],
+      ["execute", "retry", FOUND],
+      ["execute", "failed", FOUND],
+    ],
+  );
+  const { ms, ...last } = result.trace[2];
+  assert.ok(ms >= 0 && ms < 1000);
+  assert.deepEqual(last, {
+    action: "execute",
+    need: "a number",
+    service: "found",
+    routeId: FOUND,
+    outcome: "failed",
+    message: "No answer in time",
+  });
+});
+
+test("shows every step still running when time runs out, searches too", async () => {
+  const hanging: RunOptions["router"] = {
+    findRoutes: (need) => (need === "slow search" ? new Promise(() => {}) : Promise.resolve([])),
+    call: () => new Promise(() => {}),
+  };
+  const both = checker(async (_input, tools) => {
+    const step = (need: string) => ({ need, accept: () => true, backupRouteIds: [BACKUP], request: {} });
+    await Promise.allSettled([tools.use(step("slow search")), tools.use(step("slow answer"))]);
+    return reading(1);
+  });
+  const result = await timed(both, hanging);
+  assert.deepEqual(
+    result.trace.map((entry) => [entry.action, entry.need, entry.outcome, entry.routeId]),
+    [
+      ["search", "slow answer", "backup", BACKUP],
+      ["search", "slow search", "failed", undefined],
+      ["execute", "slow answer", "failed", BACKUP],
+    ],
+  );
+});
+
+test("does not blame the data when Produck has lost a route", async () => {
+  // A refusal from Produck comes back as the call's result, with no status.
+  const gone: Answer = { error: "route_not_found" };
+  const busy = { status: 503 };
+  const run = async (...answers: Answer[]) => {
+    const { real } = realRouter([FOUND], answers);
+    const [result] = await runChecks(plan(), { checkers: checkers(asking()), router: real });
+    return result;
+  };
+  const mixed = await run(busy, busy, busy, gone);
+  assert.equal(mixed.reason, "The data source is having problems");
+  assert.equal(mixed.trace.at(-1)?.message, "Produck could not finish this request");
+  assert.equal((await run(gone, gone)).reason, "Produck could not finish this request");
+  assert.equal((await run(gone, { status: 404 })).reason, "The data source has no answer for this");
 });
