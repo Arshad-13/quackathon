@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -30,30 +30,48 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: npm ci
+      # No npm ci: the command imports only our files and node: modules, and third-party code
+      # must not share a job with our key.
       - name: Check the monitored plan
         id: verify
         shell: bash
         env:
           PRODUCK_API_KEY: ${{ secrets.PRODUCK_API_KEY }}
         run: |
+          if [[ ! -e factlock.json ]]; then
+            echo "::notice::There is no factlock.json plan to check yet."
+            exit 0
+          fi
           status=0
+          problem=""
           report="$RUNNER_TEMP/factlock-results.json"
           node src/cli.ts check factlock.json --json > "$report" 2>/dev/null || status=$?
           case "$status" in
             0|1)
-              test -s "$report"
-              unchecked=$(jq -er '.results | map(select(. == "unchecked")) | length' "$report")
-              if (( unchecked > 0 )); then
+              count='.results | if type == "array" and length > 0 then map(select(. == "unchecked")) | length
+                else error("no results") end'
+              if [[ ! -s "$report" ]]; then
+                problem="The checks left an empty report."
+              elif ! unchecked=$(jq -er "$count" "$report" 2>/dev/null); then
+                problem="The checks left an unreadable report."
+              elif (( unchecked > 0 )); then
                 echo "::warning::$unchecked assumption(s) could not be checked."
               fi
-              printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
               ;;
-            2) echo "::error::factlock.json is missing or invalid."; exit 2 ;;
-            3) echo "::error::FactLock could not complete the checks."; exit 3 ;;
-            *) exit "$status" ;;
+            2) problem="factlock.json is invalid or could not be read." ;;
+            3) problem="FactLock could not complete the checks." ;;
+            *) problem="The check command crashed with exit code $status." ;;
           esac
+          # A failed run replaces the last report, so an old green badge can't stay.
+          if [[ -n "$problem" ]]; then
+            echo "::error::$problem"
+            now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+            printf '{"version":1,"checkedAt":"%s","failed":true}\n' "$now" > "$report"
+            status=failed
+          fi
+          printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
       - name: Save the latest report
+        if: steps.verify.outputs.status != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,4 +88,10 @@ jobs:
         shell: bash
         run: |
           echo "Broken assumptions were found. The report has been saved."
+          exit 1
+      - name: Fail for a failed check
+        if: steps.verify.outputs.status == 'failed'
+        shell: bash
+        run: |
+          echo "The check failed. The failure has been saved, so the badge shows it."
           exit 1

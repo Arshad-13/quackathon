@@ -1,5 +1,7 @@
-import { badgeResponse } from "./badge.ts";
+import { rememberBadge } from "./badge.ts";
+
+const badge = rememberBadge();
 
 export async function GET(): Promise<Response> {
-  return badgeResponse();
+  return badge();
 }

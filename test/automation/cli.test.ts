@@ -108,3 +108,59 @@ test("runs the actual CLI entry point and keeps JSON stdout empty for invalid in
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /Invalid plan/);
 });
+
+test("says why a check has no answer, on one safe line", async (t) => {
+  const file = await fixture(t);
+  const result = await execute(["check", file], async (input) => {
+    const actual = engine(input, ["holds", "unchecked"]);
+    actual.results[1].reason = "The data source\nis having problems";
+    return actual;
+  });
+  assert.equal(result.output[2],
+    `- Couldn't check: ${input(1).statement} (The data source is having problems)`);
+});
+
+const input = (index: number) => plan.assumptions[index];
+
+test("adds the unit and rounds only when the value stays on its side of the limit", async (t) => {
+  for (const [op, value, actual, shown] of [
+    ["<=", 150, 141.3549, "141.35"],
+    ["<=", 150, 150.001, "150.001"],
+    ["<=", 150, 149.999, "149.999"],
+    [">=", 2, 1.996, "1.996"],
+    ["<=", 1.005, 1.005, "1.005"],
+    ["<=", 150, 150, "150"],
+  ] as const) {
+    const assumption = { ...input(0), limit: { op, value } };
+    const file = await fixture(t, JSON.stringify({ ...plan, assumptions: [assumption] }));
+    const result = await execute(["check", file], async (checked) => {
+      const report = engine(checked, ["holds"]);
+      Object.assign(report.results[0], { actual, unit: "km\u001b" });
+      return report;
+    });
+    assert.ok(result.output[1].endsWith(`(observed ${shown} km , expected ${op} ${value})`), result.output[1]);
+  }
+});
+
+test("lists affected parts by name with their causes, in the readable output only", async (t) => {
+  const parts = [{ id: "budget", name: "Budget\u202e", dependsOn: plan.assumptions.map(({ id }) => id) }];
+  const file = await fixture(t, JSON.stringify({ ...plan, parts }));
+  const check = async (checked: Plan) => ({
+    ...engine(checked, ["broken", "broken"]),
+    affected: [{ partId: "budget", because: checked.assumptions.map(({ id }) => id) }],
+  });
+  const readable = await execute(["check", file], check);
+  assert.deepEqual(readable.output.slice(3), [
+    "Affected parts:",
+    `- Budget : because of ${input(0).statement}; ${input(1).statement}`,
+  ]);
+  const machine = await execute(["check", file, "--json"], check);
+  assert.equal(machine.output.length, 1);
+  assert.deepEqual(Object.keys(JSON.parse(machine.output[0])), ["version", "checkedAt", "results"]);
+});
+
+test("says when the plan file is missing", async (t) => {
+  const file = await fixture(t);
+  const result = await execute(["check", file + ".missing"], async () => assert.fail("Executed engine"));
+  assert.deepEqual(result, { status: 2, output: [], warnings: ["Couldn't find the plan file"] });
+});
