@@ -1,16 +1,24 @@
-﻿# Demo script
+# Demo script
 
-Target length **2 minutes 35 seconds**. Use the developer example to show a broken assumption and its downstream effect.
+Target length **2 minutes 45 seconds**. Use the developer example to show a broken assumption and its ripple effect.
 
-Before recording, verify the demo plan on the connected build. Capture one complete provider trace and confirm the current verdicts. If you use the shipped sample results, label the footage **Sample data** and describe the values as sample evidence. Keep credentials and provider connection screens out of the recording.
+## Before recording
+
+- Set `PRODUCK_API_KEY` on the server. Every check on the results page is live.
+- Run [the developer example](../examples/developer.json) once and confirm the verdicts. On 31 December 2026, about 1 AM IST, lodash was broken (2 known vulnerabilities) and is-odd held (0). Live values can change.
+- One visitor can start 6 new or edited plans a minute. Wait a minute if you hit the limit.
+- The same plan checked again within 2 minutes shows the saved answer, with the same check time, if nothing was left unchecked.
+- Start with an empty builder, or be ready to choose **Replace draft** after importing.
+- Keep keys and provider connection screens out of the recording.
 
 | Time | Show | Say |
 | --- | --- | --- |
-| 0:00–0:20 | Open FactLock and show the developer plan. | “A release plan depends on facts that can change. Here, the release depends on what we know about two pinned packages.” |
-| 0:20–0:45 | Import the developer example or load the pre-entered plan. Point to the zero-advisory limit and the links from dependency review to release approval. | “Each assumption has a limit. We link it to the part of the plan it supports, so a failed check tells us where to look.” |
-| 0:45–1:25 | Run the checks and expand the lodash result. Point to the observed value, limit, source, timestamp, and Produck trace. | “Produck searches for a route and executes the request. FactLock checks the returned evidence against the limit. The report keeps the source and the time of the check.” |
-| 1:25–1:55 | Highlight the affected plan parts. If a check is unchecked, point to its reason. | “The broken lodash check reaches dependency review and release approval. When evidence is missing, FactLock says ‘Couldn’t check.’ Only a broken check marks downstream parts for review.” |
-| 1:55–2:20 | Show the daily report and badge if the workflow is configured. Otherwise show the downloadable plan file or the example JSON. | “The same plan can be saved as JSON. The daily-check workflow can recheck that file and publish the latest status for the badge.” |
-| 2:20–2:35 | End on the affected plan parts and project name. | “Now the team knows which decision to reopen and which evidence to inspect.” |
+| 0:00–0:20 | The home page, then **Build a plan**. | “A release plan depends on facts that can change. Tell FactLock what your plan depends on, and it tells you when to rethink.” |
+| 0:20–0:45 | **Import** the developer example. Point to the two package checks and the lines from Dependency review to Release approval. | “Each assumption has a limit: here, no known vulnerabilities. We link it to the part of the plan it supports.” |
+| 0:45–1:20 | Choose **Check plan**. Expand the lodash result. Point to the reading, limit, source and check time. | “These checks run live. FactLock compares the evidence with the limit, and keeps the source and the time.” |
+| 1:20–1:50 | Show **The ripple effect**. Select Release approval. | “The broken lodash check reaches Dependency review, and then Release approval. When evidence is missing, FactLock says ‘Couldn’t check.’ Only a broken check marks plan parts.” |
+| 1:50–2:20 | Scroll to the bottom, open **How Produck did this**, then open the lodash steps. | “Produck searches for a route and then executes it. This check uses OSV for advisories and reads deps.dev to confirm the version exists. Every step is listed, including retries and backups.” |
+| 2:20–2:35 | Go back with **Edit plan** and choose **Download**. | “The plan is a small JSON file. A daily GitHub workflow can recheck it and update a badge.” |
+| 2:35–2:45 | Return to the results and end on the affected plan parts and project name. | “Now the team knows which decision to reopen and which evidence to check.” |
 
-If a live provider is unavailable during recording, show the unchecked result or use clearly labeled sample footage. Leave room for transitions before the three-minute cutoff.
+If a live service is unavailable during recording, show the **Couldn't check** result and its reason, or record again later. The total leaves 15 seconds before the three-minute cutoff.

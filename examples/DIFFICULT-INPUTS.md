@@ -1,4 +1,4 @@
-﻿# Phase 3 difficult inputs
+# Phase 3 difficult inputs
 
 Start from the linked example plan and change only the stated field or response. Use fixtures or a mocked router for provider failures and threshold boundaries. “Rejected” means either plan validation or checker validation stops the input before a provider lookup.
 
