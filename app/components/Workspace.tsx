@@ -49,8 +49,8 @@ useEffect(()=>{
  function key(e:KeyboardEvent){
  if(e.key==="Escape")setOpen(false);
  if((e.target as Element).closest("input,textarea,select"))return;
- keys=(keys+e.key.toLowerCase()).slice(-5);
- if(keys==="quack"){notify({text:"Ducky found a golden feather!"});window.dispatchEvent(new Event("quack"))}
+ keys=(keys+e.key.toLowerCase()).slice(-3);
+ if(keys==="pip"){notify({text:"Pip is on the case."});window.dispatchEvent(new Event("inspect"))}
  }
  window.addEventListener("scroll",scroll);document.addEventListener("pointerdown",close);document.addEventListener("keydown",key);
  return ()=>{window.removeEventListener("scroll",scroll);document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",key)}
@@ -64,7 +64,7 @@ function theme(e:React.MouseEvent){
  root.dataset.theme=light?"dark":"light";setLight(!light);
  try{localStorage.setItem("factlock.theme",root.dataset.theme)}catch{}
  }
- if(document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.startViewTransition(switchMode);
+ if(document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.startViewTransition(switchMode).ready.catch(()=>{});
  else switchMode()
 }
 const compact=small&&!open;
@@ -72,7 +72,7 @@ return <MotionConfig reducedMotion="user" transition={{type:"spring",stiffness:3
 <Context.Provider value={{notify,setActivity}}>
 <div className="dock"><motion.nav layout ref={nav} className="island" aria-label="Main" style={{borderRadius:32}}>
 <motion.div layout="position" className="bar">
-<Link href="/" className="brand" aria-label="FactLock home"><Mark/>{!compact&&"FactLock"}</Link>
+<Link href="/" className="brand" aria-label="FactLock home">{compact||activity?<img src="/pip.svg" width="36" alt="Pip"/>:<Mark/>}{!compact&&!activity&&"FactLock"}</Link>
 {!open&&notice?<span role="status" className="notice">{notice.text}{notice.undo&&<button onClick={()=>{notice.undo?.();notify(null)}}><RotateCcw/> Undo</button>}</span>:!open&&activity?activity:
 !compact&&<div className="navlinks">{["/build","/results"].map((url,i)=><Link aria-current={path===url?"page":undefined} key={url} href={url}>{["Builder","Results"][i]}</Link>)}</div>}
 <button onClick={theme} className="dial" aria-label={light?"Use dark mode":"Use light mode"}>{light?<Moon/>:<Sun/>}</button>

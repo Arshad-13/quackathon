@@ -27,7 +27,7 @@ export default function Home(){
  const id=setInterval(()=>setIndex(i=>(i+1)%6),5800);return()=>clearInterval(id)
  },[paused]);
  function select(i:number){setPaused(true);setIndex((i+6)%6)}
- const item=samplePlan.assumptions[index];
+ 
  function open(e:React.MouseEvent<HTMLAnchorElement>){
  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
  e.preventDefault();const url=e.currentTarget.href;setEnter(true);setTimeout(()=>router.push(url),690)
@@ -42,13 +42,13 @@ export default function Home(){
  </div>
  <div className={styles.stage}>
  <div className={styles.world}>
- {!ready&&<img src="/ducky.svg" alt="" className={styles.poster}/>}
- <canvas aria-label="Ducky inspecting the archive. Click or swipe to inspect another example." data-paused={paused} ref={canvas} onPointerDown={e=>{start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>select(index+(e.clientX-start.current>25?-1:1))}/>
+ {!ready&&<img src="/pip.svg" alt="" className={styles.poster}/>}
+ <canvas aria-label="Pip inspecting the archive. Click or swipe to inspect another example." data-paused={paused} data-index={index} data-status={sampleReport.results[index].status} ref={canvas} onPointerDown={e=>{start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>select(index+(e.clientX-start.current>25?-1:1))}/>
  </div>
  <div className={styles.reader}>
  <button aria-label="Previous example" onClick={()=>select(index-1)}><ChevronLeft/></button>
- <div key={index}><span className="label">Example / {index+1} of 6</span><strong>{copy[index]}</strong>
- <span>{values[index]} <Badge status={sampleReport.results[index].status}/></span></div>
+ <div key={index}><span className="label">Pip’s examples / {index+1} of 6</span><strong>{copy[index]}</strong>
+ <span className={paused?"":styles.scanned}>{values[index]} <Badge status={sampleReport.results[index].status}/></span></div>
  <button aria-label="Next example" onClick={()=>select(index+1)}><ChevronRight/></button>
  <button aria-label={paused?"Play examples":"Pause examples"} onClick={()=>setPaused(!paused)}>{paused?<Play/>:<Pause/>}</button>
  </div></div>

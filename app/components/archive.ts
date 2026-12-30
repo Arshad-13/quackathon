@@ -7,7 +7,7 @@ export function archive(canvas:HTMLCanvasElement){
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-4,4,4,-4,.1,50);
  camera.position.z=12;
  const material=(color:string)=>new T.MeshStandardMaterial({color,roughness:.62});
- const honey=material("#ffbd32"),bronze=material("#aa5322"),orange=material("#ff7814"),dark=material("#472419"),ink=material("#123633"),white=material("#fff5d7"),teal=material("#5fb7a2"),page=material("#ffdfa0");
+ const honey=material("#ffbd32"),bronze=material("#aa5322"),dark=material("#472419"),ink=material("#123633"),white=material("#fff5d7"),teal=material("#5fb7a2"),page=material("#ffdfa0");
  function group(parent:T.Object3D,x=0,y=0,z=0){
  const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g
  }
@@ -22,44 +22,57 @@ export function archive(canvas:HTMLCanvasElement){
  return mesh(p,new T.TorusGeometry(r,s,10,64),m,x,y,z)
  }
  const world=group(scene);
- const duck=group(world,.73,.8);
- const head=group(duck,0,.32);
- oval(head,honey,0,0,0,1.04,.98,1);
- oval(head,orange,-.13,-.39,.88,.5,.14,.38);
- oval(head,orange,-.13,-.48,.84,.41,.09,.31);
- for(const side of [-1,1]){
- oval(head,dark,side*.55,.05,.85,.13,.17,.1);
- oval(head,white,side*.55-.03,.11,.94,.037);
+ const pip=group(world,.9,.9);
+ const walnut=material("#63351e"),shade=material("#281914"),brass=material("#d59236");
+ const signal=material("#75dec2");
+ const iris=material("#ffbe2b");
+ const pupil=material("#12201e");
+ const body=group(pip);
+ oval(body,walnut,0,0,0,1.22,1.18,1.03);
+ ring(body,brass,0,0,0,1.192,.043);
+ const antenna=group(body,-.38,1.02,0);
+ mesh(antenna,new T.CylinderGeometry(.033,.045,.53),brass,0,.25,0);
+ oval(antenna,bronze,0,.02,0,.13);
+ oval(antenna,signal,0,.56,0,.112);
+ const arms=[-1,1].map(side=>{
+ const mount=group(body,side*1.09,-.075,0);
+ oval(mount,brass,side*.09,0,0,.21,.4,.36);
+ oval(mount,shade,side*.12,0,.29,.155);
+ oval(mount,honey,side*.12,0,.39,.095);
+ const upper=group(mount,side*.12,0,.35);
+ mesh(upper,new T.CylinderGeometry(.052,.058,.74),brass,0,-.37,0);
+ const elbow=group(upper,0,-.74);
+ oval(elbow,bronze,0,0,0,.15);oval(elbow,honey,0,0,.09,.11);
+ mesh(elbow,new T.CylinderGeometry(.048,.075,.62),honey,0,-.32,0);
+ const hand=group(elbow,0,-.62);
+ oval(hand,shade,0,0,0,.11);
+ for(const sign of [-1,1]){
+ const finger=group(hand);
+ finger.rotation.z=sign*.64;
+ mesh(finger,new T.CylinderGeometry(.045,.035,.23),honey,0,-.107,0);
+ oval(finger,honey,0,-.211,0,.038)
  }
- // One oversize optical eyepiece
- const lens=group(head,-.47,.08,.95);
- lens.rotation.y=-.25;
- ring(lens,bronze,0,0,0,.48,.084);ring(lens,honey,0,0,.06,.46,.042);
- oval(lens,ink,0,0,.015,.44,.44,.13);
- oval(lens,teal,0,0,.1,.31,.31,.09);
- oval(lens,ink,0,0,.16,.205,.205,.065);
- oval(lens,white,-.115,.14,.225,.067);
- oval(lens,white,.11,.01,.24,.032);
- const hat=group(head,.06,.75,0);
- hat.rotation.z=-.12;
- oval(hat,dark,0,0,.14,.98,.095,1.04);
- oval(hat,bronze,0,.07,0,.84,.47,.84);
- oval(hat,dark,0,.51,0,.11,.075,.11);
- oval(duck,honey,.14,-.64,-.15,.85,.74,.81);
- oval(duck,orange,.55,-1.24,.15,.28,.1,.31);
- oval(duck,orange,-.25,-1.24,.15,.28,.1,.31);
- oval(duck,dark,0,-.44,.02,.84,.21,.84);
- ring(duck,bronze,.05,-.71,.66,.2,.045);
- oval(duck,teal,.05,-.71,.66,.16,.16,.05);
- const wings=[-1,1].map(side=>{
- const g=group(duck,side*.55,-.56,-.3);
- for(let j=0;j<2;j++){
- const wing=group(g);wing.rotation.z=side*(j?-.35:-.97);
- oval(wing,honey,0,.66,0,.29,.86,.12);
- oval(wing,white,0,.69,.042,.248,.78,.104);
- }
- return g
+ return {side,upper,elbow,hand}
  });
+ const lens=group(body,0,0,.63);
+ oval(lens,shade,0,0,.02,1.025,1.025,.42);
+ ring(lens,brass,0,0,.2,.923,.105);
+ ring(lens,honey,0,0,.31,.913,.037);
+ for(let i=0;i<20;i++){
+ const mark=group(lens);mark.rotation.z=tau*i/20;
+ mesh(mark,new T.BoxGeometry(.026,i%5===0?.108:.049,.025),honey,0,.785,.307);
+ }
+ ring(lens,bronze,0,0,.37,.67,.065);
+ ring(lens,honey,0,0,.43,.653,.032);
+ oval(lens,iris,0,0,.415,.616,.616,.217);
+ const aperture=group(lens,0,0,.63);
+ oval(aperture,pupil,0,0,0,.4,.4,.125);
+ ring(aperture,ink,0,0,.015,.385,.024);
+ oval(lens,white,-.207,.206,.721,.117);
+ oval(lens,signal,.148,-.123,.717,.056);
+ const beamMaterial=new T.MeshBasicMaterial({color:0x79ebcc,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+ const beam=mesh(world,new T.ConeGeometry(.41,1,24,1,true),beamMaterial,0,0,0);
+ const tip=new T.Vector3(),end=new T.Vector3(),axis=new T.Vector3(0,1,0);
  const book=group(world,0,-2.09,.1);
  book.rotation.set(.56,-.04,-.08);
  for(const side of [-1,1]){
@@ -100,27 +113,56 @@ export function archive(canvas:HTMLCanvasElement){
  const key=new T.DirectionalLight(0xfff4de,2.24);key.position.set(-3,5,4);scene.add(key);
  const rim=new T.DirectionalLight(0xffd07b,2.6);rim.position.set(3,3,-3);scene.add(rim);
  const pointer=new T.Vector2();
- const move=(e:PointerEvent)=>{const b=canvas.getBoundingClientRect();pointer.set((e.clientX-b.left)/b.width-.5,(e.clientY-b.top)/b.height-.5)};
+ const move=(e:PointerEvent)=>{lastInput=time;const b=canvas.getBoundingClientRect();pointer.set((e.clientX-b.left)/b.width-.5,(e.clientY-b.top)/b.height-.5)};
  const reset=()=>pointer.set(0,0);
  canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerleave",reset);
- let spin=0,frame=0,time=0,last=0,visible=true;
- const quack=()=>{spin=1};
- window.addEventListener("quack",quack);
+ let lastIndex=-1,changed=0,lastInput=0,spin=0,frame=0,time=0,last=0,visible=true;
+ const inspect=()=>{spin=1};
+ window.addEventListener("inspect",inspect);
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
  function render(now:number){
  frame=requestAnimationFrame(render);
  if(!visible||now-last<(canvas.clientWidth<500?32:16))return;
  const delta=Math.min(.06,(now-last)/1000);last=now;
- const still=matchMedia("(prefers-reduced-motion: reduce)").matches||canvas.dataset.paused==="true";
+ const still=reduced.matches||canvas.dataset.paused==="true";
  if(!still)time+=delta;
  const t=time;
  if(!still)spin=Math.max(0,spin-delta);
  light.intensity=document.documentElement.dataset.theme==="light"?2.12:1.55;
  world.rotation.y=still?0:pointer.x*.29;
- duck.position.y=.78+.115*Math.sin(2*t);
- duck.rotation.y=-.43+Math.sin(t)*.1+spin*tau;
- head.rotation.x=.24+Math.sin(1.4*t)*.11+(still?0:pointer.y*.36);
- lens.scale.setScalar(.97+.06*Math.sin(3*t));
- wings.forEach((w,i)=>w.rotation.x=.3*Math.sin(t*15+i*.3));
+ const index=Number(canvas.dataset.index||0);
+ if(index!==lastIndex){lastIndex=index;changed=t}
+ const phase=t-changed;
+ const resting=still?0:T.MathUtils.smoothstep(t-lastInput,16,23);
+ const scan=still?0:T.MathUtils.smoothstep(phase,.15,1.2)*(1-T.MathUtils.smoothstep(phase,1.9,2.42));
+ const reaction=still?0:Math.max(0,1-Math.abs(phase-2.8)*1.32);
+ const status=canvas.dataset.status;
+ const nod=status==="holds"?reaction:0;
+ const recoil=status==="broken"?reaction:0;
+ const puzzled=status==="unchecked"?Math.sin(phase*6)*reaction:0;
+ const close=still?0:index===5?T.MathUtils.smoothstep(phase,3.85,4.85):0;
+ const finish=Math.sin(close*Math.PI);
+ pip.position.set(.9-.31*scan+.14*recoil,.92+.103*Math.sin(2*t)-.22*scan+.21*recoil-.37*resting,0);
+ pip.rotation.z=.06*Math.sin(t)+.19*scan+.4*puzzled;
+ body.rotation.y=-.32-.27*scan+(still?0:pointer.x*.56)+tau*(spin+close);
+ body.rotation.x=.15+.062*Math.sin(t*1.4)+(still?0:pointer.y*.43)+.21*nod+.18*resting;
+ antenna.rotation.z=.31+.18*Math.sin(2*t);
+ aperture.scale.setScalar(Math.max(.05,.94+.06*Math.sin(3*t)-.32*scan-.8*finish-.19*resting+.13*puzzled));
+ iris.color.set(status==="broken"&&phase>2.25?"#ee6842":"#ffbc27");
+ iris.emissive.setHex(0xffb52b);iris.emissiveIntensity=.5*nod;
+ signal.emissive.setHex(0x31bba6);signal.emissiveIntensity=scan;
+ arms.forEach(({side,upper,elbow,hand})=>{
+ upper.rotation.z=side*(.55+.14*Math.cos(t*2)+.22*finish+(side<0?.85*scan:0));
+ elbow.rotation.z=-side*(1.04+.14*Math.sin(t*2)-.75*scan);
+ hand.rotation.z=side*.2*Math.sin(3*t);
+ });
+ lens.getWorldPosition(tip);
+ world.worldToLocal(tip);
+ end.set(-1.39,.36+.35*Math.sin(phase*3),1.28);
+ beam.position.lerpVectors(tip,end,.5);
+ beam.scale.y=tip.distanceTo(end);
+ beam.quaternion.setFromUnitVectors(axis,tip.sub(end).normalize());
+ beamMaterial.opacity=.22*scan;
  globe.rotation.y=t*.21;
  slips.forEach((s,i)=>{
  const u=(t*.117+i*.25+.06)%1;
@@ -133,5 +175,6 @@ export function archive(canvas:HTMLCanvasElement){
  resize.observe(canvas);
  const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting});view.observe(canvas);
  render(performance.now()+40);
- return ()=>{cancelAnimationFrame(frame);view.disconnect();resize.disconnect();window.removeEventListener("quack",quack);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",reset);scene.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose()}});renderer.dispose()}
+ return ()=>{cancelAnimationFrame(frame);view.disconnect();resize.disconnect();window.removeEventListener("inspect",inspect);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",reset);scene.traverse(obj=>{if(obj instanceof T.Mesh){obj.geometry.dispose();obj.material.dispose()}});renderer.dispose()}
 }
+

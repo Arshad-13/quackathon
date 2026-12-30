@@ -47,4 +47,7 @@
 .stage{grid-template-columns:minmax(0,1fr);min-width:0}
 .reader{margin-bottom:24px}
 .world{width:min(112%,72svh)}
-@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.world{width:min(109%,480px)}.reader{margin-bottom:104px}}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.world{width:min(103%,455px);margin-top:-18px}.reader{margin-bottom:104px}.intro{padding-top:38px}}
+.scanned{animation:readout 2.55s both}
+@keyframes readout{0%,30%{opacity:.22}85%{opacity:.72}100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.scanned{animation:none}}

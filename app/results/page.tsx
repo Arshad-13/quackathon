@@ -31,8 +31,8 @@ export default function Results(){
  useEffect(()=>{if(busy)setActivity(<span className={s.busy}>Checking…</span>);return()=>setActivity(null)},[busy,setActivity]);
  return <div className="wrap">
  <div className="row"><Link href="/build"><ArrowLeft/> Edit plan</Link><button disabled={busy} onClick={()=>{setPrevious(report);void check()}}><RefreshCw/> Check again</button></div>
- {busy?<section className={s.blank} role="status"><img src="/ducky.svg" width="165" alt=""/><h2>Checking your assumptions…</h2></section>:
- <>{error&&<div role="alert" className={s.blank}><img src="/ducky.svg" width="110" alt=""/><h2>{error}</h2>{report&&<p>Showing the previous report.</p>}<Link className="secondary" href="/build">Open builder</Link></div>}
+ {busy?<section className={s.blank} role="status"><img src="/pip.svg" width="165" alt="Pip the brass inspector"/><h2>Checking your assumptions…</h2></section>:
+ <>{error&&<div role="alert" className={s.blank}><img src="/pip.svg" width="110" alt="Pip the brass inspector"/><h2>{error}</h2>{report&&<p>Showing the previous report.</p>}<Link className="secondary" href="/build">Open builder</Link></div>}
  {report&&<Report report={report} previous={previous}/>}</>}
  </div>
 }

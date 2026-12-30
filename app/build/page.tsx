@@ -112,7 +112,7 @@ export default function Builder(){
  {error&&<p role="alert" className="error">{error}</p>}
  <div className={s.cols}><section>
  <h2>Assumptions</h2>
- {!plan.assumptions.length&&<div className={s.empty}><img width="96" alt="" src="/ducky.svg"/><p>What needs to be true for your plan to work?</p><button onClick={()=>replace(samplePlan)}>Try an example <ArrowUpRight/></button></div>}
+ {!plan.assumptions.length&&<div className={s.empty}><img width="96" alt="Pip the brass inspector" src="/pip.svg"/><p>What needs to be true for your plan to work?</p><button onClick={()=>replace(samplePlan)}>Try an example <ArrowUpRight/></button></div>}
  {plan.assumptions.map(a=><div key={a.id} className={s.entry}>
  <button onClick={()=>edit(a.id)}><CheckIcon type={a.type}/><span><small>{checkers[a.type].label}</small>{a.statement}</span><Pencil/></button>
  <button aria-label={"Remove "+a.statement} onClick={()=>remove(a.id)}><Trash2/></button></div>)}

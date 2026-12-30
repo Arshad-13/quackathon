@@ -29,7 +29,7 @@
 .wheel button:hover,.list button:hover{background:var(--raised)}
 .wheel svg,.list svg{color:var(--accent)}
 @media(min-width:650px){
-.wheel{height:365px;background:50% 50%/98px auto no-repeat url('/ducky.svg');position:relative}
+.wheel{height:365px;background:50% 50%/98px auto no-repeat url('/pip.svg');position:relative}
 .wheel button{position:absolute;width:145px;height:80px;flex-direction:column;font-size:14px;gap:6px}
 .wheel button:nth-child(1),.wheel button:nth-child(4){left:calc(50% - 72px)}
 .wheel button:nth-child(4){bottom:0}
