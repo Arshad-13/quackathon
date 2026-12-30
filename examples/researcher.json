@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "name": "Pune research visit",
+  "assumptions": [
+    {
+      "id": "method",
+      "type": "paper_status",
+      "statement": "The Deep learning review has no retraction flag in OpenAlex",
+      "input": {
+        "doi": "10.1038/nature14539"
+      },
+      "limit": {
+        "op": "=",
+        "value": false
+      }
+    },
+    {
+      "id": "screening",
+      "type": "paper_status",
+      "statement": "The 1998 Lancet paper passes the same retraction screen",
+      "input": {
+        "doi": "10.1016/s0140-6736(97)11096-0"
+      },
+      "limit": {
+        "op": "=",
+        "value": false
+      }
+    },
+    {
+      "id": "rain",
+      "type": "weather",
+      "statement": "Pune gets at most 10 mm of rain across today and the next two local days",
+      "input": {
+        "place": "Pune, Maharashtra, India",
+        "days": "3"
+      },
+      "limit": {
+        "op": "<=",
+        "value": 10
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "references",
+      "name": "Reference shortlist",
+      "dependsOn": [
+        "method",
+        "screening"
+      ]
+    },
+    {
+      "id": "brief",
+      "name": "Research briefing",
+      "dependsOn": [
+        "references"
+      ]
+    },
+    {
+      "id": "visit",
+      "name": "Outdoor site visit",
+      "dependsOn": [
+        "rain"
+      ]
+    }
+  ]
+}
