@@ -38,8 +38,54 @@ function budgetLimit(budget: unknown, input: unknown, source: string) {
 
 function strictComparison(source: string) {
   // Matching a strict condition to an inclusive check would change the boundary verdict.
+  const normalized = source
+    .replace(/\b(?:no|not) (?:less than|more than|greater than|below|above|under|over)\b/gi, "")
+    .replace(/\b(?:less|greater|more) than or equal to\b/gi, "");
   return /(?:^|[^<>=])[<>](?!=)|\b(?:strictly|less than|more than|below|above|under)\s*(?=\d|[$€£₹])|\b(?:less|greater|more) than\b/i
-    .test(source.replace(/\b(?:no|not) (?:less than|more than|greater than|below|above|under|over)\b/gi, ""));
+    .test(normalized);
+}
+
+function convertedLimit(type: "weather" | "road_distance", limit: unknown, unit: unknown, source: string) {
+  if (!object(limit) || typeof limit.value !== "number") return;
+  const factor = type === "weather" ? unit === "in" ? [254n, 1] as const : undefined
+    : unit === "mi" ? [1609344n, 6] as const : undefined;
+  if (!factor && unit !== (type === "weather" ? "mm" : "km")) return;
+  const pattern = type === "weather"
+    ? unit === "in" ? /\b(?:inches|inch|in\.)/i : /\b(?:mm|millimet[er]+s?)\b/i
+    : unit === "mi" ? /\b(?:mi|miles?)\b/i : /\b(?:km|kilomet[er]+s?)\b/i;
+  // Match the original measurement as a pair. A number elsewhere in the quote cannot justify conversion.
+  const quantity = new RegExp(`(?<![\\d.])(-?\\d+(?:\\.\\d+)?)\\s*(?:${pattern.source})`, "gi");
+  const matched = [...source.matchAll(quantity)].find(([, raw]) => Number(raw) === limit.value);
+  if (!matched) return;
+  if (!factor) return limit;
+  const [coefficient, scale] = factor;
+  const [whole, fraction = ""] = matched[1].split(".");
+  const value = Number(`${BigInt(whole + fraction) * coefficient}e-${scale + fraction.length}`);
+  return { op: limit.op, value };
+}
+
+function measurementKey({ type, input }: Plan["assumptions"][number]) {
+  return JSON.stringify([type, Object.entries(input).map(([key, value]) => [
+    key, value.toLowerCase().replace(/\s*,\s*/g, ","),
+  ])]);
+}
+
+function omitConflicts(assumptions: Plan["assumptions"], omitted: Set<string>, questions: string[]) {
+  const byMeasurement = new Map<string, Plan["assumptions"]>();
+  for (const item of assumptions) {
+    if (typeof item.limit.value !== "number" || (item.limit.op !== "<=" && item.limit.op !== ">=")) continue;
+    const key = measurementKey(item);
+    const group = byMeasurement.get(key) ?? [];
+    group.push(item);
+    byMeasurement.set(key, group);
+  }
+  for (const group of byMeasurement.values()) {
+    const upper = Math.min(...group.filter((item) => item.limit.op === "<=").map((item) => Number(item.limit.value)));
+    const lower = Math.max(...group.filter((item) => item.limit.op === ">=").map((item) => Number(item.limit.value)));
+    if (lower <= upper) continue;
+    for (const { id } of group) omitted.add(id);
+    questions.push(`${checkers[group[0].type].label}: The limits conflict. Which bound applies to ${Object.values(group[0].input).join(", ")}?`);
+  }
 }
 
 export function readExtraction(value: unknown, prose: string): PlanPreview {
@@ -70,11 +116,18 @@ export function readExtraction(value: unknown, prose: string): PlanPreview {
       skip("This comparison is strict. Would an inclusive limit work for your plan?");
       continue;
     }
-    const derived = item.budget !== undefined && type === "exchange_rate";
-    const limit = derived ? budgetLimit(item.budget, item.input, item.source) : item.limit;
+    const derived = item.budget != null && type === "exchange_rate";
+    let limit = derived ? budgetLimit(item.budget, item.input, item.source) : item.limit;
     if (derived && !limit) {
       skip("What are the exact cost and maximum budget, with a currency for each?");
       continue;
+    }
+    if ((type === "weather" || type === "road_distance") && item.unit != null) {
+      limit = convertedLimit(type, limit, item.unit, item.source);
+      if (!limit) {
+        skip("What is the exact threshold and its unit?");
+        continue;
+      }
     }
     const statement = derived && object(limit)
       ? `1 ${String(item.input.base)} must cost at most ${limit.value} ${String(item.input.quote)} to stay within budget`
@@ -94,16 +147,18 @@ export function readExtraction(value: unknown, prose: string): PlanPreview {
     assumptions.push(candidate);
   }
 
+  omitConflicts(assumptions, omitted, questions);
+  const accepted = assumptions.filter(({ id }) => !omitted.has(id));
   const parts = value.parts.map((part) => {
     if (!object(part) || !Array.isArray(part.dependsOn)) throw new Error("Invalid plan part extraction");
     return { id: part.id, name: part.name, dependsOn: part.dependsOn.filter((id) => !omitted.has(id)) };
   });
-  if (assumptions.length === 0) {
+  if (accepted.length === 0) {
     return { plan: null, questions: [...new Set(questions.length ? questions : [
       "Could you add a measurable condition, including what to check and the limit it must meet?",
     ])] };
   }
-  const validated = validatePlan({ version: 1, name, assumptions, parts });
+  const validated = validatePlan({ version: 1, name, assumptions: accepted, parts });
   if (!validated.ok) throw new Error("Invalid plan extraction");
   return { plan: validated.plan, questions: [...new Set(questions)] };
 }

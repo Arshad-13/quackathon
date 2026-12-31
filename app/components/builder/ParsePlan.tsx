@@ -8,6 +8,13 @@ import { validatePlan } from "../../../src/plan/validate.ts";
 import { AssumptionEditor } from "./AssumptionEditor";
 import s from "./builder.module.css";
 
+function limitUnit({ type, input }: Assumption) {
+  if (type === "weather") return " mm";
+  if (type === "road_distance") return " km";
+  if (type === "exchange_rate") return ` ${input.quote} per ${input.base}`;
+  return "";
+}
+
 export function ParsePlan({ accept }: { accept: (plan: Plan) => void }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<PlanPreview>();
@@ -99,7 +106,7 @@ export function ParsePlan({ accept }: { accept: (plan: Plan) => void }) {
               <p>{a.statement}</p>
               <p>{checkers[a.type].fields.map((field) => field.label + " · " + a.input[field.name]).join(" / ")}</p>
               <p>{checkers[a.type].limit.kind === "number"
-                ? `${a.limit.op === "<=" ? "At most" : "At least"} ${a.limit.value}`
+                ? `${a.limit.op === "<=" ? "At most" : "At least"} ${a.limit.value}${limitUnit(a)}`
                 : `Condition value · ${String(a.limit.value)}`}</p>
               <div className="actions">
                 <button type="button" aria-label={`Edit ${a.statement}`}

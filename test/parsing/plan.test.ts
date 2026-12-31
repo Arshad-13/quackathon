@@ -91,6 +91,60 @@ test("accepts an inclusive lower bound and delegates semantic input checking", (
   const invalid = readExtraction(extraction([{ ...item, input: { place: "Pune", days: "17" } }]), source);
   assert.equal(invalid.plan, null);
   assert.match(invalid.questions[0], /1 to 16/);
+  const inclusive = "Rainfall in Pune must be less than or equal to 10 mm over three days.";
+  assert.deepEqual(readExtraction(extraction([{ ...rain, source: inclusive }]), inclusive)
+    .plan?.assumptions[0].limit, cap);
+});
+
+test("converts source-backed miles and inches and ignores nullable budget fields on direct rates", () => {
+  const wet = "Pune can get at most 0.5 inches of rain over three days.";
+  const drive = "Mumbai to Pune can be at most 100 miles by road.";
+  const fx = "USD/INR must be at most 90.";
+  const items = [
+    { ...rain, source: wet, unit: "in", limit: { op: "<=", value: 0.5 } },
+    { ...suggestion("drive", "road_distance", drive, { from: "Mumbai", to: "Pune" },
+      { op: "<=", value: 100 }), unit: "mi" },
+    { ...suggestion("rate", "exchange_rate", fx, { base: "USD", quote: "INR" },
+      { op: "<=", value: 90 }), budget: null },
+  ];
+  const prose = [wet, drive, fx].join(" ");
+  const result = readExtraction(extraction(items), prose);
+  assert.deepEqual(result.plan?.assumptions.map(({ limit }) => limit.value), [12.7, 160.9344, 90]);
+  const unmatched = readExtraction(extraction([{ ...items[0], limit: { op: "<=", value: 3 } }]), prose);
+  assert.equal(unmatched.plan, null);
+  assert.match(unmatched.questions[0], /exact threshold and its unit/);
+});
+
+test("flags contradictory bounds without dropping unrelated checks or leaving dangling edges", () => {
+  const wet = "Pune needs at least 20 mm of rain over three days.";
+  const paper = "DOI 10.1038/nature14539 must not be retracted.";
+  const items = [
+    rain,
+    { ...rain, id: "minimum", source: wet, unit: "mm", limit: { op: ">=", value: 20 } },
+    suggestion("paper", "paper_status", paper, { doi: "10.1038/nature14539" }, { op: "=", value: false }),
+  ];
+  const result = readExtraction(extraction(items, [
+    { id: "review", name: "Review", dependsOn: ["rain", "minimum", "paper"] },
+  ]), [rain.source, wet, paper].join(" "));
+  assert.deepEqual(result.plan?.assumptions.map(({ id }) => id), ["paper"]);
+  assert.deepEqual(result.plan?.parts[0].dependsOn, ["paper"]);
+  assert.match(result.questions[0], /limits conflict/);
+});
+
+test("uses schema-constrained output for supported Groq models", async () => {
+  const infer = configuredInference({
+    FACTLOCK_LLM_URL: "https://api.groq.com/openai/v1/chat/completions", FACTLOCK_LLM_MODEL: "openai/gpt-oss-120b",
+  }, async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.response_format.type, "json_schema");
+    assert.equal(body.response_format.json_schema.strict, true);
+    const { assumptions } = body.response_format.json_schema.schema.properties;
+    assert.equal(assumptions.items.anyOf.length, 6);
+    assert.equal(body.reasoning_format, "hidden");
+    return Response.json({ choices: [{ message: { content: JSON.stringify(extraction([])) } }] });
+  });
+  assert.ok(infer);
+  assert.deepEqual(await infer("Plans", AbortSignal.timeout(1000)), extraction([]));
 });
 
 test("rejects malformed roots, fabricated quotes, unsupported checker types, and invalid dependency IDs", () => {
@@ -166,4 +220,11 @@ test("gracefully handles missing configuration, malformed requests and provider 
   const decoder = configuredInference({ FACTLOCK_LLM_URL: "https://llm.example", FACTLOCK_LLM_MODEL: "test" },
     async () => Response.json({ choices: [{ message: { content: "{malformed" } }] }));
   assert.equal((await createParseHandler(decoder, env)(request("text"))).status, 502);
+
+  const throttled = configuredInference({ FACTLOCK_LLM_URL: "https://llm.example", FACTLOCK_LLM_MODEL: "test" },
+    async () => new Response("private quota response", { status: 429, headers: { "Retry-After": "23" } }));
+  const limited = await createParseHandler(throttled, env)(request("text"));
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("Retry-After"), "23");
+  assert.doesNotMatch(await limited.text(), /private quota response/);
 });

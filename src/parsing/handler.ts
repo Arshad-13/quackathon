@@ -1,6 +1,7 @@
 ﻿import { rateLimit } from "../server/check-limits.ts";
 import { acceptsJson, readJson, requestPolicy, RequestProblem } from "../server/check-request.ts";
 import { MAX_PROSE, readExtraction } from "./extraction.ts";
+import { InferenceBusy } from "./inference.ts";
 
 type Infer = (prose: string, signal: AbortSignal) => Promise<unknown>;
 type Env = Parameters<typeof requestPolicy>[0];
@@ -35,7 +36,9 @@ export function createParseHandler(infer: Infer | undefined, env: Env) {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
       const output = await infer(prose, signal);
       return Response.json(readExtraction(output, prose), { headers: { "Cache-Control": "no-store" } });
-    } catch {
+    } catch (error) {
+      if (error instanceof InferenceBusy)
+        return fail(429, "The extraction provider is at its request limit. Try again shortly.", error.retryAfter);
       return fail(502, "Could not extract a plan. Try again or add assumptions manually.");
     } finally {
       active--;
