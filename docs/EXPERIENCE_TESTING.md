@@ -13,11 +13,11 @@ Browser checks used headless Chrome 159.0.8154.113 through Playwright at 320×84
 | Landing and navigation | Pass | At all four widths, the first Tab reached the FactLock link with a visible 2 px outline. |
 | Responsive landing layout | Pass for measured overflow | Document width matched the viewport at all four widths. No browser console or page errors appeared. |
 | All six check types and three examples | Pass (Live) | All three examples returned verdicts from live sources, and each matched the expected result in `examples/`. The full six-check sample plan also passed. In the first review, without a provider connection, every check said "Couldn't check" and none gave a false verdict. |
-| Plan creation, editing, removing, importing, exporting, and refresh | Mostly pass | Import, export, refresh persistence and Results navigation passed on the design snapshot. Loading an example, editing, undo, import and refresh passed on the integrated site, on desktop and at phone size. Building a plan from an empty page is left for the testers below. |
+| Plan creation, editing, removing, importing, exporting, and refresh | Mostly pass | Import, export, refresh persistence and Results navigation passed on the design snapshot. Loading an example, editing, undo, import and refresh passed on the integrated site, on desktop and at phone size. Building a plan from an empty page is still to test. |
 | Verification and failure states | Pass | Five kinds of failed check each showed a plain message, and the earlier report was marked "Not updated" with its date. Refreshing Results did not start a new check. |
 | Status, trace, threshold, ambiguity and ripple | Pass (Live) | Results showed live evidence, the Produck trace and the affected plan parts. A value close to its limit showed "At risk". |
 | Keyboard and contrast | Partial | Focus was checked at all viewports. Status text contrast measured 5.53:1 to 6.15:1 on the earlier report. Complete form keyboard use, screen-reader behavior, and all theme contrast pairs remain to test. |
-| Human usability | Not done | No outside participants were available. |
+| Use by people outside the team | Not done | Left out of this project's scope. |
 
 ## Issues
 
@@ -42,19 +42,10 @@ Live values change, so a later run can differ.
 
 ## L1–L4 status
 
-- **L1 pending.** No two independent external testers participated. Use the checklist below.
+- **L1 left out.** The team decided not to test with people outside it, so ease of use for newcomers is unmeasured.
 - **L2 partial.** Four viewport widths were tested in desktop Chrome. A physical phone test remains.
 - **L3 partial.** Basic keyboard focus and badge text contrast were checked. Full keyboard journeys, screen reader output, and theme contrast remain.
 - **L4 reviewed.** No confusing wording was confirmed that needs a product change.
-
-## Checklist for two independent testers
-
-Give each tester these tasks without coaching. Keep their notes and quotes attributed to them.
-
-1. Explain the landing page in your own words, then create or import a plan with two assumptions and connect one to a plan part.
-2. Edit an assumption, remove and undo one, download the plan, refresh, and confirm whether the draft persists.
-3. Run a check. Explain Broken versus Couldn't check, then find the value, limit, source, timestamp and affected plan part.
-4. Repeat on a phone or narrow viewport and using only the keyboard. Record the browser/device, completed tasks, blockers, and the tester's own wording.
 
 ## Verification
 

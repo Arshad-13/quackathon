@@ -286,7 +286,7 @@ Report problems as GitHub issues. The person who built that bundle fixes them.
 |---|---|
 | **J. Accuracy** (M) | J1 Run the 15 difficult inputs. J2 Compare each live value with the source's own website. J3 Look for any wrong "Holds". This is the worst possible bug |
 | **K. Failure** (M) | K1 Try a wrong key. K2 Simulate a slow or failed service. K3 Check that "couldn't check" always gives a reason. K4 Press "Check again" many times |
-| **L. Experience** (S) | L1 Ask two people outside the team to try it. L2 Test on a phone. L3 Test keyboard use and colour contrast. L4 Fix confusing wording |
+| **L. Experience** (S) | L1 Ask two people outside the team to try it (left out, 31 December). L2 Test on a phone. L3 Test keyboard use and colour contrast. L4 Fix confusing wording |
 
 **Done when:** no wrong results are known, and nothing crashes.
 
