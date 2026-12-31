@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { createAuthHandler } from "../../src/accounts/auth-handler.ts";
 import { createAuth, type Auth } from "../../src/accounts/auth.ts";
 import { origin, secret, testDatabase } from "./helpers.ts";
 
@@ -125,4 +126,87 @@ test("limits repeated sign-in attempts from one address", async () => {
   for (let i = 0; i < 3; i++) assert.equal((await attempt("203.0.113.20")).status, 200);
   assert.equal((await attempt("203.0.113.20")).status, 429);
   assert.equal((await attempt("203.0.113.21")).status, 200);
+});
+
+/** Our handler in front of the real sign-in library, as the route runs it. */
+const served = () => createAuthHandler(() => ({ ...test_.services, auth }));
+const post = (path: string, body: BodyInit | undefined, extra: HeadersInit = {}) =>
+  served()(new Request(`${origin}${path}`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json", ...extra },
+    body,
+    ...(body instanceof ReadableStream && { duplex: "half" }),
+  }));
+const verifications = async () => (await test_.db.query('select value from "verification"')).rows;
+
+test("keeps nothing from a sign-in request beyond what a sign-in needs", async () => {
+  await test_.db.query('delete from "verification"');
+  const response = await post("/api/auth/sign-in/social", JSON.stringify({
+    provider: "github", callbackURL: "/plans", errorCallbackURL: "/plans",
+    additionalData: { junk: "KEEPME" }, scopes: ["KEEPME"], loginHint: "KEEPME",
+  }));
+  assert.equal(response.status, 200);
+  assert.doesNotMatch((await response.json()).url, /KEEPME/);
+  const stored = JSON.stringify(await verifications());
+  assert.doesNotMatch(stored, /KEEPME/);
+  assert.match(stored, /plans/);
+});
+
+test("refuses large sign-in requests before anything is stored", async () => {
+  await test_.db.query('delete from "verification"');
+  const big = JSON.stringify({ provider: "github", additionalData: { junk: "x".repeat(20_000) } });
+  assert.equal((await post("/api/auth/sign-in/social", big)).status, 413);
+  // No length header to trust: the bytes are counted.
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(big));
+      controller.close();
+    },
+  });
+  assert.equal((await post("/api/auth/sign-in/social", stream)).status, 413);
+  for (const [body, type, status] of [
+    [JSON.stringify({ provider: "github", callbackURL: `/${"x".repeat(1001)}` }), "application/json", 400],
+    [JSON.stringify({ provider: "github", callbackURL: ["/"] }), "application/json", 400],
+    ["{", "application/json", 400],
+    ["provider=github", "application/x-www-form-urlencoded", 415],
+  ] as const) assert.equal((await post("/api/auth/sign-in/social", body, { "content-type": type })).status, status);
+  assert.equal((await post("/api/auth/sign-out", "x".repeat(9000))).status, 413);
+  const long = `${origin}/api/auth/callback/github?code=${"x".repeat(5000)}`;
+  assert.equal((await served()(new Request(long, { headers }))).status, 414);
+  assert.equal((await verifications()).length, 0);
+});
+
+test("serves only the addresses the site uses", async () => {
+  const signedIn = cookies(await signIn("github"));
+  for (const [method, path] of [
+    ["GET", "get-session"], ["POST", "update-user"], ["POST", "link-social"], ["POST", "unlink-account"],
+    ["GET", "list-sessions"], ["GET", "list-accounts"], ["POST", "revoke-sessions"], ["POST", "get-access-token"],
+    ["POST", "sign-in/social/"], ["POST", "/sign-in/social"], ["POST", "Sign-In/Social"], ["POST", "sign-in%2Fsocial"],
+    ["GET", "sign-out"], ["POST", "callback/github"], ["GET", "callback/apple"], ["GET", "delete-user/callback"],
+  ]) {
+    const response = await served()(new Request(`${origin}/api/auth/${path}`, {
+      method,
+      headers: { ...headers, cookie: signedIn, "content-type": "application/json" },
+      ...(method === "POST" && { body: "{}" }),
+    }));
+    assert.equal(response.status, 404, `${method} ${path}`);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+  // Outside development it only sends people to the site.
+  assert.notEqual((await served()(new Request(`${origin}/api/auth/error?error=x`, { headers }))).status, 404);
+});
+
+test("signs in and out through the served addresses, also without a body", async () => {
+  const start = await post("/api/auth/sign-in/social", JSON.stringify({ provider: "github", callbackURL: "/plans" }));
+  const state = new URL((await start.json()).url).searchParams.get("state");
+  const done = await served()(new Request(`${origin}/api/auth/callback/github?code=abc&state=${state}`, {
+    headers: { ...headers, cookie: cookies(start) },
+  }));
+  assert.equal(done.headers.get("location"), "/plans");
+  for (const body of ["{}", undefined]) {
+    const cookie = cookies(await signIn("github"));
+    const out = await post("/api/auth/sign-out", body, { cookie });
+    assert.equal(out.status, 200);
+    assert.equal(await auth.api.getSession({ headers: new Headers({ cookie }) }), null);
+  }
 });

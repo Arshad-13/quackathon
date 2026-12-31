@@ -16,8 +16,9 @@ import {
   problemText,
   statusOf,
 } from "../../components/account/api.ts";
-import { historyLines, samePlan, type Line } from "../../components/account/history.ts";
-import { clearLink, handOver } from "../../components/account/link.ts";
+import { historyLines, type Line } from "../../components/account/history.ts";
+import { handOver, unlinkDraft } from "../../components/account/draft.ts";
+import { planView } from "../../components/account/view.ts";
 import { Report } from "../../components/results/Report";
 import { dateText } from "../../components/results/Evidence";
 import { STATUS_WORDS } from "../../status-label";
@@ -62,13 +63,14 @@ function Detail({ id }: { id: string }) {
     [watching, setWatching] = useState(false),
     [asking, setAsking] = useState(false),
     [deleting, setDeleting] = useState(false),
-    [askError, setAskError] = useState("");
+    [askError, setAskError] = useState(""),
+    [unconfirmed, setUnconfirmed] = useState<string>();
   const lock = useRef(false);
 
   function fail(e: unknown, show = setError) {
     if (statusOf(e) === 401) expired();
     else if (statusOf(e) === 404) {
-      clearLink(id);
+      unlinkDraft(id);
       setGone(true);
     } else show(problemText(e));
   }
@@ -88,6 +90,8 @@ function Detail({ id }: { id: string }) {
     lock.current = true;
     setChecking(true);
     setError("");
+    setUnconfirmed(undefined);
+    const before = detail?.history[0]?.id ?? "";
     window.dispatchEvent(new Event("scan"));
     try {
       const entry = await checkPlan(id);
@@ -97,6 +101,11 @@ function Detail({ id }: { id: string }) {
       await load();
     } catch (e) {
       fail(e);
+      // The shown report can't be called current. Reload, in case the server did finish.
+      if (statusOf(e) !== 401 && statusOf(e) !== 404) {
+        setUnconfirmed(before);
+        await load();
+      }
     } finally {
       lock.current = false;
       setChecking(false);
@@ -107,7 +116,9 @@ function Detail({ id }: { id: string }) {
     setError("");
     try {
       const summary = await changePlan(id, { watched });
-      setDetail((old) => old && { ...old, plan: { ...summary, plan: old.plan.plan } });
+      // Changed elsewhere: the new revision must not be paired with the old content.
+      if (summary.revision !== detail?.plan.revision) await load();
+      else setDetail((old) => old && { ...old, plan: { ...summary, plan: old.plan.plan } });
     } catch (e) {
       fail(e);
     } finally {
@@ -125,7 +136,7 @@ function Detail({ id }: { id: string }) {
         return fail(e, setAskError);
       }
     }
-    clearLink(id);
+    unlinkDraft(id);
     router.push("/plans");
   }
 
@@ -155,16 +166,13 @@ function Detail({ id }: { id: string }) {
     );
 
   const { plan, history } = detail;
-  const newest = history[0];
-  const shownAt = history.findIndex((e) => e.error === undefined && e.report);
-  const shown = history[shownAt];
-  const report = shown?.report;
-  const failed = newest?.error;
-  const earlier = !!report && ((!plan.latest && failed === undefined) || !samePlan(report.plan, plan.plan));
-  const previous = history.slice(shownAt + 1).find((e) => e.report)?.report;
+  const { shown, report, previous, newest, failed, missed, interrupted, edited, stale } = planView(
+    detail,
+    unconfirmed,
+  );
   function edit() {
     try {
-      handOver(id, plan.plan);
+      handOver({ id, revision: plan.revision }, plan.plan);
       router.push("/build");
     } catch {
       setError("Enable browser storage to edit this plan.");
@@ -195,6 +203,20 @@ function Detail({ id }: { id: string }) {
           </p>
         )}
       </div>
+      {interrupted && (
+        <div role="alert">
+          <p className="error">
+            That check didn&apos;t finish.
+            {report && ` The report below is older, from ${dateText(report.checkedAt)}.`}
+          </p>
+        </div>
+      )}
+      {missed && (
+        <p role="status" className="error">
+          The daily check on {dateText(missed)} didn&apos;t finish.
+          {report && stale && ` The report below is older, from ${dateText(report.checkedAt)}.`}
+        </p>
+      )}
       {failed !== undefined && (
         <div role="alert">
           <p className="error">
@@ -203,20 +225,16 @@ function Detail({ id }: { id: string }) {
           {report && <p>The report below is older, from {dateText(report.checkedAt)}.</p>}
         </div>
       )}
-      {earlier && (
+      {edited && (
         <p role="status" className="error">
-          You edited this plan after this check. The results below are for an earlier version. Choose Check now
-          to check the plan as it is.
+          {edited === "again"
+            ? "You edited this plan since this check. Choose Check now to check it again."
+            : "You edited this plan after this check. The results below are for an earlier version. Choose Check now to check the plan as it is."}
         </p>
       )}
       {report ? (
         <div>
-          <Report
-            key={shown.id}
-            report={report}
-            previous={previous}
-            stale={failed !== undefined || earlier}
-          />
+          <Report key={shown.id} report={report} previous={previous} stale={stale} />
         </div>
       ) : (
         <p>No results yet. Choose Check now.</p>
@@ -273,6 +291,11 @@ function Past({ line }: { line: Line }) {
             </ul>
           ) : (
             <p>{line.compared ? "No changes." : "Nothing to compare."}</p>
+          )}
+          {line.removed > 0 && (
+            <p>
+              {line.removed} {line.removed === 1 ? "assumption" : "assumptions"} removed.
+            </p>
           )}
           {line.skipped > 0 && (
             <p>

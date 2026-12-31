@@ -26,8 +26,12 @@ export type PlanSummary = {
   watched: boolean;
   createdAt: string;
   updatedAt: string;
-  /** Absent until the plan has been checked while saved. */
+  /** Goes up with every change to the plan itself. */
+  revision: number;
+  /** The newest check of the plan as it is now. Absent when there is none, it failed, or `missed` is set. */
   latest?: { checkedAt: string; counts: StatusCounts; affected: number };
+  /** When a daily check began that never saved an answer, so older results can't be called current. */
+  missed?: string;
 };
 
 /** One saved check. A failed run has no report, and must never look like a good result. */
@@ -46,8 +50,11 @@ export type SavedPlan = PlanSummary & { plan: Plan };
 export type PlanList = { plans: PlanSummary[] };
 /** POST /api/plans. Answers 201 with a PlanSummary. */
 export type NewPlan = { plan: Plan };
-/** PATCH /api/plans/[id]: at least one of the two. Answers with a PlanSummary. */
-export type PlanChange = { plan?: Plan; watched?: boolean };
+/**
+ * PATCH /api/plans/[id]: a plan, `watched`, or both. Answers with a PlanSummary.
+ * A plan needs the revision it was opened from. If the saved plan has moved on, the answer is 409 and nothing changes.
+ */
+export type PlanChange = { plan: Plan; revision: number; watched?: boolean } | { watched: boolean };
 /** GET /api/plans/[id]. Newest check first. */
 export type PlanDetail = { plan: SavedPlan; history: HistoryEntry[] };
 // DELETE /api/plans/[id] answers 204.

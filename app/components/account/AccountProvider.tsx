@@ -4,7 +4,7 @@ import { createAuthClient } from "better-auth/react";
 import { X } from "lucide-react";
 import type { Account, Provider } from "../../../src/accounts/types.ts";
 import { getAccount } from "./api.ts";
-import { clearLink } from "./link.ts";
+import { unlinkDraft } from "./draft.ts";
 import s from "./account.module.css";
 
 export const PROVIDER_NAMES: Record<Provider, string> = { github: "GitHub", google: "Google" };
@@ -85,7 +85,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const { error } = await auth().signOut();
       if (error) setProblem("Couldn't sign out. Try again.");
       else {
-        clearLink();
+        unlinkDraft();
         expired();
       }
     } catch {
@@ -97,7 +97,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     try {
       const { error } = await auth().deleteUser();
       if (!error) {
-        clearLink();
+        unlinkDraft();
         return;
       }
       return error.code === "SESSION_EXPIRED" || error.code === "SESSION_NOT_FRESH"

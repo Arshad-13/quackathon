@@ -8,7 +8,7 @@ import { Confirm } from "../components/account/Confirm";
 import { SignInButtons } from "../components/account/SignIn";
 import { Watch } from "../components/account/Watch";
 import { changePlan, deletePlan, listPlans, problemText, statusOf } from "../components/account/api.ts";
-import { clearLink } from "../components/account/link.ts";
+import { unlinkDraft } from "../components/account/draft.ts";
 import { Badge, statuses } from "../components/checks";
 import { dateText } from "../components/results/Evidence";
 import s from "../components/account/account.module.css";
@@ -100,7 +100,7 @@ function Mine() {
         // Already gone counts as deleted.
         if (statusOf(e) !== 404) throw e;
       }
-      clearLink(plan.id);
+      unlinkDraft(plan.id);
       setPlans((list) => list?.filter((other) => other.id !== plan.id));
       setStatus("Deleted " + plan.name);
       close();
@@ -148,7 +148,9 @@ function Mine() {
                 <h2>
                   <Link href={"/plans/" + encodeURIComponent(plan.id)}>{plan.name}</Link>
                 </h2>
-                {plan.latest ? (
+                {plan.missed ? (
+                  <p className="error">The daily check on {dateText(plan.missed)} didn&apos;t finish.</p>
+                ) : plan.latest ? (
                   <>
                     <p>Last checked {dateText(plan.latest.checkedAt)}</p>
                     <p className={s.counts}>

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { validatePlan } from "../plan/validate.ts";
 import type { Plan, PlanReport, Status } from "../types.ts";
 import type { Db } from "./db.ts";
@@ -13,14 +14,24 @@ import {
   type StatusCounts,
 } from "./types.ts";
 
-/** A plan as it was when a check of it began. */
-export type CheckStart = { id: string; userId: string; plan: Plan; revision: number; startedAt: string };
+/** A plan as it was when a check of it began. `checkId` makes saving that check safe to repeat. */
+export type CheckStart = {
+  checkId: string;
+  id: string;
+  userId: string;
+  plan: Plan;
+  revision: number;
+  startedAt: string;
+};
 export type Outcome = { report: PlanReport } | { error: string };
-export type ChangeResult = "ok" | "missing" | "too_many_watched" | "watching_full";
+export type ChangeResult = "ok" | "missing" | "stale" | "too_many_watched" | "watching_full";
 
 // `latest` is the newest check of the plan as it is now. An edit raises the revision, which hides older ones.
+// `missed` is a daily check, begun after the last edit, that never saved anything. A running one gets 5 minutes.
 const SUMMARY = `
-  select p.id, p.plan, p.watched, p.created_at, p.updated_at, c.checked_at, c.report
+  select p.id, p.plan, p.revision, p.watched, p.created_at, p.updated_at, c.checked_at, c.report,
+    case when p.claimed_at > p.updated_at and p.claimed_at < now() - interval '5 minutes'
+      and (c.checked_at is null or c.checked_at < p.claimed_at) then p.claimed_at end as missed
   from saved_plan p
   left join lateral (
     select checked_at, report from plan_check
@@ -59,10 +70,11 @@ export async function createPlan(db: Db, userId: string, plan: Plan): Promise<st
 }
 
 export async function changePlan(db: Db, userId: string, id: string, change: PlanChange): Promise<ChangeResult> {
-  const { rows } = await db.query("select change_plan($1, $2, ($3::text)::json, $4, $5, $6) as result", [
+  const { rows } = await db.query("select change_plan($1, $2, ($3::text)::json, $4, $5, $6, $7) as result", [
     userId,
     id,
-    change.plan ? stored(change.plan) : null,
+    "plan" in change ? stored(change.plan) : null,
+    "plan" in change ? change.revision : null,
     change.watched ?? null,
     MAX_WATCHED,
     MAX_WATCHED_OVERALL,
@@ -104,6 +116,12 @@ export async function countDue(db: Db): Promise<number> {
   return rows[0].due;
 }
 
+/** Sign-ins that ran out, which nothing else removes if no one looks them up. */
+export async function removeExpired(db: Db): Promise<void> {
+  await db.query('delete from "verification" where "expiresAt" < now()');
+  await db.query('delete from "session" where "expiresAt" < now()');
+}
+
 /** Saves what a check found. Undefined when the plan was deleted while it ran. */
 export async function recordCheck(
   db: Db,
@@ -112,8 +130,9 @@ export async function recordCheck(
   outcome: Outcome,
 ): Promise<HistoryEntry | undefined> {
   const { rows } = await db.query(
-    `insert into plan_check (plan_id, revision, checked_at, trigger, report, error)
-     select id, $3, $4::timestamptz, $5, ($6::text)::json, $7 from saved_plan where id = $1 and user_id = $2
+    `insert into plan_check (plan_id, revision, checked_at, trigger, report, error, id)
+     select id, $3, $4::timestamptz, $5, ($6::text)::json, $7, $8::uuid from saved_plan where id = $1 and user_id = $2
+     on conflict (id) do update set id = excluded.id
      returning id, checked_at, trigger, report, error`,
     [
       start.id,
@@ -123,14 +142,19 @@ export async function recordCheck(
       trigger,
       "report" in outcome ? stored(outcome.report) : null,
       "error" in outcome ? outcome.error : null,
+      start.checkId,
     ],
   );
   if (!rows[0]) return undefined;
+  // The newest good check stays however many failures follow it.
   await db.query(
     `delete from plan_check where id in (
        select c.id from plan_check c join saved_plan p on p.id = c.plan_id
        where p.id = $1 and p.user_id = $2
-       order by c.checked_at desc, c.id desc offset $3
+       order by (c.id = (
+         select id from plan_check where plan_id = $1 and report is not null order by checked_at desc, id desc limit 1
+       )) is true desc, c.checked_at desc, c.id desc
+       offset $3
      )`,
     [start.id, start.userId, MAX_HISTORY],
   );
@@ -161,7 +185,14 @@ function readPlan(value: unknown): Plan {
 }
 
 function checkStart(row: any): CheckStart {
-  return { id: row.id, userId: row.user_id, plan: readPlan(row.plan), revision: row.revision, startedAt: row.started_at };
+  return {
+    checkId: randomUUID(),
+    id: row.id,
+    userId: row.user_id,
+    plan: readPlan(row.plan),
+    revision: row.revision,
+    startedAt: row.started_at,
+  };
 }
 
 function summary(row: any): PlanSummary {
@@ -172,8 +203,10 @@ function summary(row: any): PlanSummary {
     watched: row.watched,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
+    revision: row.revision,
+    ...(row.missed && { missed: row.missed.toISOString() }),
     // A failed check has no report, and then there is no latest result at all.
-    ...(report && {
+    ...(report && !row.missed && {
       latest: { checkedAt: row.checked_at.toISOString(), counts: counts(report), affected: report.affected.length },
     }),
   };

@@ -13,7 +13,9 @@ Checking a plan never needs an account. Signing in adds saved plans, a daily re-
    last check must not show that check as current: an edit removes `latest` until the next check.
 4. **Never trust the browser's report.** Only the server writes checks, from its own run.
 5. **Same protection as `/api/check`.** Changing requests must come from our own site (`requestPolicy`), bodies are
-   JSON of at most 32 KiB, and a manual check goes through the same visitor limits and cache.
+   JSON of at most 32 KiB, and a manual check goes through the same visitor limits. It always runs anew, so that an
+   older cached answer can't pass for a newer one. The limits are counted by each server copy on its own, and on
+   Vercel a saved plan's check may be counted apart from `/api/check`.
 6. **Little personal data.** Name, email and picture from the provider, no passwords, no IP addresses in sessions,
    and provider tokens are encrypted. Deleting an account deletes its plans and checks.
 7. **No secrets in answers or logs.** Never log a caught database, provider or Produck error object.

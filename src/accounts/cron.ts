@@ -62,7 +62,9 @@ export function createCronHandler(options: Options) {
             } catch {
               outcome = { error: DID_NOT_FINISH };
             }
-            await store.recordCheck(db, claim, "daily", outcome);
+            // Once more after a database error, or the plan would wait a day for an answer.
+            const save = () => store.recordCheck(db, claim, "daily", outcome);
+            await save().catch(save);
             if ("report" in outcome) checked += 1;
             else failed += 1;
           } catch {
@@ -72,6 +74,8 @@ export function createCronHandler(options: Options) {
       }
 
       const workers = await Promise.allSettled(Array.from({ length: WORKERS }, worker));
+      // Tidying up can wait for tomorrow, so it never fails the job.
+      await store.removeExpired(db).catch(() => {});
       if (workers.some(({ status }) => status === "rejected")) throw new Error("claim failed");
       return answer({ checked, failed, left: await store.countDue(db) });
     });

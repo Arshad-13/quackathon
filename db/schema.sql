@@ -44,20 +44,27 @@ begin
 end
 $$;
 
--- Changes the plan, the watching, or both, and nothing at all when watching is refused.
+-- Changes the plan, the watching, or both, and nothing at all when either is refused.
+-- `expected` is the revision the new content was made from.
+drop function if exists change_plan(text, uuid, json, boolean, int, int);
 create or replace function change_plan(
-  owner text, target uuid, content json, watch boolean, max_watched int, max_overall int
+  owner text, target uuid, content json, expected int, watch boolean, max_watched int, max_overall int
 ) returns text
 language plpgsql as $$
 declare
   watching boolean;
+  current_revision int;
 begin
   if watch then
     perform pg_advisory_xact_lock(hashtext('factlock.watched'), 0);
   end if;
-  select watched into watching from saved_plan where id = target and user_id = owner for update;
+  select watched, revision into watching, current_revision
+    from saved_plan where id = target and user_id = owner for update;
   if not found then
     return 'missing';
+  end if;
+  if content is not null and expected is distinct from current_revision then
+    return 'stale';
   end if;
   if watch and not watching then
     if (select count(*) from saved_plan where user_id = owner and watched) >= max_watched then

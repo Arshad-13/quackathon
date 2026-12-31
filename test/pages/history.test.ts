@@ -33,6 +33,7 @@ test("a change of status is listed, and no change is an empty list", () => {
     changes: moved("holds", "broken"),
     compared: total,
     skipped: 0,
+    removed: 0,
   });
   assert.deepEqual(compare(report("holds"), report("holds")).changes, []);
 });
@@ -51,7 +52,7 @@ test("only the same type, input and limit are compared", () => {
   ];
   for (const edit of edits) {
     const found = compare(report("broken", edit), report("holds"));
-    assert.deepEqual(found, { changes: [], compared: total - 1, skipped: 1 });
+    assert.deepEqual(found, { changes: [], compared: total - 1, skipped: 1, removed: 0 });
   }
 });
 
@@ -96,4 +97,22 @@ test("the same plan is the same however storage ordered its keys", () => {
   const edited = copy().plan;
   edited.assumptions[0].limit.value = 999;
   assert.equal(samePlan(edited, sampleReport.plan), false);
+});
+
+test("a removed assumption is counted, even a broken one or a twin of another", () => {
+  const without = report("holds", (r) => {
+    r.plan.assumptions.shift();
+    r.results.shift();
+  });
+  assert.deepEqual(compare(without, report("broken")), {
+    changes: [],
+    compared: total - 1,
+    skipped: 0,
+    removed: 1,
+  });
+  const twins = report("broken", (r) => {
+    r.plan.assumptions.push({ ...r.plan.assumptions[0], id: "twin" });
+    r.results.push({ ...r.results[0], assumptionId: "twin", status: "holds" });
+  });
+  assert.equal(compare(report("holds"), twins).removed, 1);
 });

@@ -4,7 +4,10 @@ import { trustWindowsCertificates } from "../src/certificates.ts";
 
 const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 
-if (!connectionString) {
+if (process.env.VERCEL === "1" && process.env.VERCEL_ENV !== "production") {
+  // A preview can be any branch, and it may use the same database as the real site.
+  console.log("Skipped the database migration: only a production build changes the tables");
+} else if (!connectionString) {
   console.log("No DATABASE_URL, so there are no tables to create");
 } else {
   let client: pg.Client | undefined;

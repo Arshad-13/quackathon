@@ -55,6 +55,8 @@ export function isSummary(v: unknown): v is PlanSummary {
     v.id !== "" &&
     isText(v.name) &&
     typeof v.watched === "boolean" &&
+    isCount(v.revision) &&
+    (v.missed === undefined || isTime(v.missed)) &&
     isTime(v.createdAt) &&
     isTime(v.updatedAt) &&
     (latest === undefined ||
@@ -71,6 +73,13 @@ export function isEntry(v: unknown): v is HistoryEntry {
 
 const isPlanList = (v: unknown): v is { plans: PlanSummary[] } =>
   isObject(v) && Array.isArray(v.plans) && v.plans.every(isSummary);
+
+/** A check with a report that can't be read stays in the history as a failed one, never as a result. */
+function readable(v: unknown): unknown {
+  if (isEntry(v) || !isObject(v)) return v;
+  const { id, checkedAt, trigger } = v;
+  return { id, checkedAt, trigger, error: "This result can't be shown." };
+}
 
 export function isDetail(v: unknown): v is PlanDetail {
   return (
@@ -125,7 +134,13 @@ export const createPlan = (plan: Plan, send = fetch) =>
   read(isSummary, "/api/plans", send, { method: "POST", body: { plan } });
 export const changePlan = (id: string, change: PlanChange, send = fetch) =>
   read(isSummary, planPath(id), send, { method: "PATCH", body: change });
-export const getPlan = (id: string, send = fetch) => read(isDetail, planPath(id), send);
+export async function getPlan(id: string, send = fetch): Promise<PlanDetail> {
+  const { data } = await call(planPath(id), send);
+  const detail =
+    isObject(data) && Array.isArray(data.history) ? { ...data, history: data.history.map(readable) } : data;
+  if (!isDetail(detail)) throw new ApiError(FAILED, 0);
+  return detail;
+}
 export const checkPlan = (id: string, send = fetch) =>
   read(isEntry, planPath(id) + "/check", send, { method: "POST", ms: CHECK_MS });
 export async function deletePlan(id: string, send = fetch): Promise<void> {

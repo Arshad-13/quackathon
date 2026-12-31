@@ -42,6 +42,9 @@ const patch = (handlers: Api, cookie: string, id: string, body: unknown) =>
   handlers.change(request("PATCH", `/api/plans/${id}`, cookie, body), id);
 const detail = async (handlers: Api, cookie: string, id: string) =>
   json(await handlers.detail(request("GET", `/api/plans/${id}`, cookie), id));
+/** Saves a new version of the plan, made from the one that is saved now. */
+const edit = async (handlers: Api, cookie: string, id: string, input: Plan) =>
+  patch(handlers, cookie, id, { plan: input, revision: (await detail(handlers, cookie, id)).plan.revision });
 
 test("saves, lists, reads, checks and deletes a plan", async () => {
   const handlers = api();
@@ -87,7 +90,7 @@ test("a plan reads back with its keys in the same order", async () => {
 
   const [assumption] = input.assumptions;
   const reordered = { ...input, assumptions: [{ ...assumption, input: { version: "4.17.21", name: "lodash", ecosystem: "npm" } }] };
-  const same = await json(await patch(handlers, cookie, id, { plan: reordered }));
+  const same = await json(await edit(handlers, cookie, id, reordered));
   assert.ok(same.latest);
   assert.equal(same.updatedAt, read.plan.updatedAt);
 });
@@ -102,7 +105,7 @@ test("someone else's plan answers 404 for everything", async () => {
   for (const response of [
     await handlers.detail(request("GET", path, other.cookie), id),
     await patch(handlers, other.cookie, id, { watched: true }),
-    await patch(handlers, other.cookie, id, { plan: named("Stolen") }),
+    await patch(handlers, other.cookie, id, { plan: named("Stolen"), revision: 1 }),
     await checkPlan(handlers, other.cookie, id),
     await handlers.remove(request("DELETE", path, other.cookie), id),
   ]) assert.equal(response.status, 404);
@@ -113,7 +116,7 @@ test("someone else's plan answers 404 for everything", async () => {
   assert.equal(found.history.length, 0);
 });
 
-test("limits saved and watched plans, also for requests at the same time", async () => {
+test("limits saved and watched plans for a burst of requests, which one connection runs in turn", async () => {
   const handlers = api();
   const people = [];
   for (let i = 0; i <= Math.ceil(MAX_WATCHED_OVERALL / MAX_WATCHED); i++) people.push(await user(`p${i}`));
@@ -144,7 +147,7 @@ test("a refused watch changes nothing, and watching again is fine", async () => 
   for (let i = 0; i < 4; i++) ids.push(await save(handlers, cookie));
   for (const id of ids.slice(0, 3)) assert.equal((await patch(handlers, cookie, id, { watched: true })).status, 200);
   assert.equal((await patch(handlers, cookie, ids[0], { watched: true })).status, 200);
-  assert.equal((await patch(handlers, cookie, ids[3], { watched: true, plan: named("New") })).status, 409);
+  assert.equal((await patch(handlers, cookie, ids[3], { watched: true, plan: named("New"), revision: 1 })).status, 409);
   assert.equal((await detail(handlers, cookie, ids[3])).plan.name, "Plan");
 });
 
@@ -173,9 +176,9 @@ test("an edit hides the last result, and watching does not count as an edit", as
   const watched = await json(await patch(handlers, cookie, id, { watched: true }));
   assert.ok(watched.latest);
   assert.equal(watched.updatedAt, before_.updatedAt);
-  assert.ok((await json(await patch(handlers, cookie, id, { plan }))).latest, "the same plan is not an edit");
+  assert.ok((await json(await edit(handlers, cookie, id, plan))).latest, "the same plan is not an edit");
 
-  const edited = await json(await patch(handlers, cookie, id, { plan: named("Edited") }));
+  const edited = await json(await edit(handlers, cookie, id, named("Edited")));
   assert.equal(edited.latest, undefined);
   assert.notEqual(edited.updatedAt, before_.updatedAt);
   await checkPlan(handlers, cookie, id);
@@ -195,7 +198,7 @@ test("a check that was running during an edit does not count as current", async 
   };
   const running = checkPlan(handlers, cookie, id);
   await entered.promise;
-  await patch(handlers, cookie, id, { plan: named("Edited") });
+  await edit(handlers, cookie, id, named("Edited"));
   release.resolve();
   assert.equal((await running).status, 200);
   const found = await detail(handlers, cookie, id);
@@ -316,8 +319,8 @@ test("a database failure answers 503 without the message", async () => {
     await handlers.account(request("GET", "/api/account")),
     await handlers.list(request("GET", "/api/plans")),
     await cron(request("GET", "/api/cron/daily", undefined, undefined, { authorization: "Bearer s" })),
-    await createAuthHandler(() => broken)(request("GET", "/api/auth/get-session")),
-    await createAuthHandler(fail)(request("GET", "/api/auth/get-session")),
+    await createAuthHandler(() => broken)(request("GET", "/api/auth/callback/github")),
+    await createAuthHandler(fail)(request("GET", "/api/auth/callback/github")),
   ]) {
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -353,7 +356,7 @@ async function watchedPlans(count: number) {
 const daily = (handle: (request: Request) => Promise<Response>) =>
   handle(request("GET", "/api/cron/daily", undefined, undefined, { authorization: "Bearer s" })).then(json);
 
-test("two daily runs at once check each plan once, and a failure or a hang stops nothing", async () => {
+test("two daily runs started together on one connection skip claimed plans, and a failure or a hang stops nothing", async () => {
   await watchedPlans(5);
   const seen: string[] = [];
   let active = 0;
@@ -392,6 +395,164 @@ test("the daily job starts nothing after its time budget and takes the longest-w
   });
   assert.deepEqual(await daily(job), { checked: 2, failed: 0, left: 3 });
   assert.deepEqual(seen.sort(), ["W3", "W4"]);
+});
+
+test("a manual check always runs anew, so a cached answer never outranks a newer daily check", async () => {
+  const handlers = api();
+  const { cookie } = await user();
+  const id = await save(handlers, cookie);
+  await patch(handlers, cookie, id, { watched: true });
+  let status: "holds" | "broken" = "holds";
+  runner = async (input) => {
+    const made = report(input);
+    made.results.forEach((result) => (result.status = status));
+    return made;
+  };
+  await checkPlan(handlers, cookie, id);
+  // /api/check now has "holds" in its cache.
+  status = "broken";
+  await createCronHandler({ secret: () => "s", services: () => test_.services, run: runner })(
+    request("GET", "/api/cron/daily", undefined, undefined, { authorization: "Bearer s" }));
+
+  const manual = await json(await checkPlan(handlers, cookie, id));
+  assert.equal(manual.report.results[0].status, "broken");
+  assert.equal((await detail(handlers, cookie, id)).plan.latest.counts.broken, 1);
+
+  runner = async () => { throw new Error("down"); };
+  assert.ok((await json(await checkPlan(handlers, cookie, id))).error, "not the cached success");
+  assert.equal((await detail(handlers, cookie, id)).plan.latest, undefined);
+});
+
+test("a manual check does not join a run that was already going, and still counts against the limits", async () => {
+  const handlers = api();
+  const { cookie } = await user();
+  const id = await save(handlers, cookie);
+  const release = Promise.withResolvers<void>();
+  let runs = 0;
+  runner = async (input) => {
+    if (++runs === 1) await release.promise;
+    return report(input);
+  };
+  const earlier = handlers.direct(request("POST", "/api/check", cookie, plan));
+  while (runs < 1) await new Promise((done) => setTimeout(done, 5));
+  const manual = checkPlan(handlers, cookie, id);
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(runs, 2);
+  release.resolve();
+  assert.equal((await manual).status, 200);
+  await earlier;
+  for (let i = 2; i < 6; i++) assert.equal((await checkPlan(handlers, cookie, id)).status, 200);
+  assert.equal((await checkPlan(handlers, cookie, id)).status, 429, "six new runs a minute");
+});
+
+/** As if time had passed since the plan was last saved and checked. */
+const age = (claimed: string) => test_.db.query(
+  `with old as (update plan_check set checked_at = now() - interval '1 day' returning 1)
+   update saved_plan set updated_at = now() - interval '2 days', claimed_at = now() - $1::interval`, [claimed]);
+
+test("a daily check that never saved an answer hides the older result", async () => {
+  const handlers = api();
+  const { cookie } = await user();
+  const id = await save(handlers, cookie);
+  await checkPlan(handlers, cookie, id);
+
+  await age("1 minute");
+  let saved = (await detail(handlers, cookie, id)).plan;
+  assert.ok(saved.latest, "it may still be running");
+  assert.equal(saved.missed, undefined);
+
+  await age("10 minutes");
+  saved = (await detail(handlers, cookie, id)).plan;
+  assert.equal(saved.latest, undefined);
+  assert.ok(Date.parse(saved.missed) < Date.now() - 9 * 60_000);
+
+  await checkPlan(api(), cookie, id);
+  saved = (await detail(handlers, cookie, id)).plan;
+  assert.ok(saved.latest);
+  assert.equal(saved.missed, undefined);
+
+  await age("10 minutes");
+  const edited = await json(await edit(handlers, cookie, id, named("Edited")));
+  assert.equal(edited.missed, undefined, "the edit came after that run");
+});
+
+test("a change made from an older version is refused and changes nothing", async () => {
+  const handlers = api();
+  const { cookie } = await user();
+  const id = await save(handlers, cookie);
+  const opened = (await detail(handlers, cookie, id)).plan.revision;
+  assert.equal(opened, 1);
+  const first = await json(await patch(handlers, cookie, id, { plan: named("Phone"), revision: opened }));
+  assert.equal(first.revision, 2);
+
+  for (const revision of [opened, 3]) {
+    const response = await patch(handlers, cookie, id, { plan: named("Laptop"), revision, watched: true });
+    assert.equal(response.status, 409);
+    assert.match((await json(response)).error, /changed somewhere else/);
+  }
+  const saved = (await detail(handlers, cookie, id)).plan;
+  assert.deepEqual([saved.name, saved.revision, saved.watched], ["Phone", 2, false]);
+
+  for (const revision of [undefined, "2", 2.5, 0, 2 ** 31])
+    assert.equal((await patch(handlers, cookie, id, { plan: named("Laptop"), revision })).status, 400, String(revision));
+});
+
+test("many failures never remove the newest good check", async () => {
+  const handlers = api();
+  const { cookie, id: userId } = await user();
+  const id = await save(handlers, cookie);
+  await checkPlan(handlers, cookie, id);
+  for (let i = 0; i < MAX_HISTORY + 2; i++) {
+    const start = await store.startCheck(test_.db, userId, id);
+    await store.recordCheck(test_.db, start!, "daily", { error: `run ${i}` });
+  }
+  const { history } = await detail(handlers, cookie, id);
+  assert.equal(history.length, MAX_HISTORY);
+  assert.ok(history.at(-1).report);
+  assert.equal(history[0].error, `run ${MAX_HISTORY + 1}`);
+});
+
+test("the daily job saves once more after a database error, without a second row", async () => {
+  await watchedPlans(1);
+  let failures = 0;
+  // Fails once after the check is saved, as a lost reply would.
+  const db = {
+    async query(text: string, params?: unknown[]) {
+      const result = await test_.db.query(text, params);
+      if (text.startsWith("insert into plan_check") && failures++ === 0) throw new Error("lost");
+      return result;
+    },
+  };
+  const job = createCronHandler({
+    secret: () => "s", services: () => ({ ...test_.services, db }), run: async (input) => report(input),
+  });
+  assert.deepEqual(await daily(job), { checked: 1, failed: 0, left: 0 });
+  assert.equal(failures, 2);
+  assert.equal((await test_.db.query("select * from plan_check")).rows.length, 1);
+});
+
+test("the daily job clears expired sign-ins and sessions, and a failure to do so changes nothing", async () => {
+  await user();
+  await user("b");
+  await test_.db.query(`insert into "verification" (id, identifier, value, "expiresAt", "createdAt", "updatedAt")
+    values ('old', 'a', 'v', now() - interval '1 minute', now(), now()),
+           ('new', 'b', 'v', now() + interval '1 hour', now(), now())`);
+  await test_.db.query(`update "session" set "expiresAt" = now() - interval '1 minute'
+    where id = (select id from "session" limit 1)`);
+  const job = (db = test_.db) => daily(createCronHandler({
+    secret: () => "s", services: () => ({ ...test_.services, db }), run: async () => assert.fail(),
+  }));
+  const failing = {
+    async query(text: string, params?: unknown[]) {
+      if (text.startsWith("delete from")) throw new Error("no");
+      return test_.db.query(text, params);
+    },
+  };
+  assert.deepEqual(await job(failing), { checked: 0, failed: 0, left: 0 });
+  assert.deepEqual(await job(), { checked: 0, failed: 0, left: 0 });
+  assert.deepEqual((await test_.db.query('select id from "verification"')).rows, [{ id: "new" }]);
+  assert.equal((await test_.db.query('select * from "session"')).rows.length, 1);
+  await test_.db.query('delete from "verification"');
 });
 
 test("deleting the user removes their plans and checks", async () => {

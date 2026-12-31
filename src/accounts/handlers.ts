@@ -9,7 +9,7 @@ import { MAX_PLANS, MAX_WATCHED, type Account, type PlanChange, type PlanList } 
 export type Dependencies = {
   services: () => Services | undefined;
   /** The same handler as /api/check, so that limits and cache are shared. */
-  check: (request: Request) => Promise<Response>;
+  check: (request: Request, options: { fresh: boolean }) => Promise<Response>;
   env?: Parameters<typeof requestPolicy>[0];
 };
 
@@ -18,6 +18,9 @@ type Signed = Services & { userId: string };
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOT_FOUND = "This plan was not found";
 const UNSAVABLE = "The plan has a character that can't be saved";
+const CHANGED_ELSEWHERE = "This plan was changed somewhere else. Open it again before saving";
+// The largest number the database column holds.
+const MAX_REVISION = 2 ** 31 - 1;
 
 export function createAccountHandlers({ services, check, env = process.env }: Dependencies) {
   const policy = requestPolicy(env);
@@ -81,16 +84,10 @@ export function createAccountHandlers({ services, check, env = process.env }: De
     change: (request: Request, id: string) =>
       onePlan(request, id, async ({ db, userId }) => {
         const body = await readBody(request);
-        const change: PlanChange = {};
-        if (body.plan !== undefined) change.plan = readPlan(body.plan);
-        if (body.watched !== undefined) {
-          if (typeof body.watched !== "boolean") return refuse(400, '"watched" must be true or false');
-          change.watched = body.watched;
-        }
-        if (change.plan === undefined && change.watched === undefined) return refuse(400, "Nothing to change");
-
+        const change = readChange(body);
         const result = await store.changePlan(db, userId, id, change);
         if (result === "missing") return refuse(404, NOT_FOUND);
+        if (result === "stale") return refuse(409, CHANGED_ELSEWHERE);
         if (result === "too_many_watched") return refuse(409, `You can watch up to ${MAX_WATCHED} plans`);
         if (result === "watching_full") return refuse(409, "Daily checks are full for now. Try again later");
         const saved = await store.findPlan(db, userId, id);
@@ -108,7 +105,8 @@ export function createAccountHandlers({ services, check, env = process.env }: De
         const start = await store.startCheck(db, userId, id);
         if (!start) return refuse(404, NOT_FOUND);
 
-        const response = await check(checkRequest(request, start.plan));
+        // A cached answer is older than it would look in the history, and could outrank a newer daily check.
+        const response = await check(checkRequest(request, start.plan), { fresh: true });
         const body = await response.json();
         // Only a finished or a failed run is history. A refusal, such as a rate limit, is passed on.
         if (!response.ok && response.status < 500) {
@@ -138,6 +136,19 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (typeof body !== "object" || body === null || Array.isArray(body))
     throw new RequestProblem(400, "Send the plan as JSON");
   return body as Record<string, unknown>;
+}
+
+function readChange({ plan, revision, watched }: Record<string, unknown>): PlanChange {
+  if (watched !== undefined && typeof watched !== "boolean")
+    throw new RequestProblem(400, '"watched" must be true or false');
+  if (plan === undefined) {
+    if (watched === undefined) throw new RequestProblem(400, "Nothing to change");
+    return { watched };
+  }
+  const checked = readPlan(plan);
+  if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > MAX_REVISION)
+    throw new RequestProblem(400, '"revision" must say which saved version of the plan was changed');
+  return { plan: checked, revision, ...(watched !== undefined && { watched }) };
 }
 
 function readPlan(value: unknown): Plan {

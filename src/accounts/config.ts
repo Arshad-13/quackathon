@@ -1,6 +1,9 @@
 import type { Provider } from "./types.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
+
+// A shorter secret can be guessed, and it signs the cookies and encrypts the provider tokens.
+const MIN_SECRET_LENGTH = 32;
 type Credentials = { clientId: string; clientSecret: string };
 
 export type AccountsConfig = {
@@ -18,10 +21,12 @@ export function accountsConfig(env: Env): AccountsConfig | undefined {
     providers.github = { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET };
   if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
     providers.google = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET };
-  if (!env.DATABASE_URL || !env.BETTER_AUTH_SECRET || Object.keys(providers).length === 0) return undefined;
+  const secret = env.BETTER_AUTH_SECRET ?? "";
+  if (!env.DATABASE_URL || secret.trim().length < MIN_SECRET_LENGTH || Object.keys(providers).length === 0)
+    return undefined;
   return {
     databaseUrl: env.DATABASE_URL,
-    secret: env.BETTER_AUTH_SECRET,
+    secret,
     providers,
     baseURL: baseURL(env),
     onVercel: env.VERCEL === "1",

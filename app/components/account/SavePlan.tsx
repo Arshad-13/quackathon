@@ -8,50 +8,54 @@ import { useIsland } from "../Workspace";
 import { useAccount } from "./AccountProvider";
 import { SignInButtons } from "./SignIn";
 import { changePlan, createPlan, problemText, statusOf } from "./api.ts";
-import { LINK_EVENT, clearLink, linkVersion, readLink, writeLink } from "./link.ts";
+import { unlinkDraft, type SavedLink } from "./draft.ts";
 import s from "./account.module.css";
 
 /**
- * `linked` says this plan is the builder's draft, so it may be saved over the plan it was opened from.
- * Nothing is shown while accounts are off.
+ * `link` is the saved plan that this very content was opened from, if any. `begin` is called before saving,
+ * and the function it returns is told where the plan ended up. Nothing is shown while accounts are off.
  */
-export function SavePlan({ plan, linked }: { plan: Plan; linked: boolean }) {
+export function SavePlan({
+  plan,
+  link,
+  begin,
+}: {
+  plan: Plan;
+  link?: SavedLink;
+  begin: () => (saved: SavedLink) => void;
+}) {
   const { account, expired } = useAccount();
   const { notify } = useIsland();
-  const [link, setLink] = useState<string>(),
-    [offer, setOffer] = useState(false),
+  const [offer, setOffer] = useState(false),
+    [movedOn, setMovedOn] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [done, setDone] = useState<{ id: string; text: string }>();
   const lock = useRef(false);
   const user = account?.enabled ? account.user : null;
   useEffect(() => {
-    const read = () => setLink(readLink());
-    read();
-    window.addEventListener(LINK_EVENT, read);
-    window.addEventListener("storage", read);
-    return () => {
-      window.removeEventListener(LINK_EVENT, read);
-      window.removeEventListener("storage", read);
-    };
-  }, []);
-  useEffect(() => {
     if (!user) setDone(undefined);
   }, [user]);
   if (!account?.enabled) return null;
   const text = writePlanFile(plan);
   const saved = done?.text === text ? done : undefined;
-  const target = linked ? link : undefined;
+  // After a refusal because the saved plan moved on, only "Save as new" is left.
+  const target = link && movedOn !== link.id + ":" + link.revision ? link : undefined;
 
-  async function save(id?: string) {
+  async function save(over?: SavedLink) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setError("");
-    const version = linkVersion();
     try {
-      const summary = id ? await changePlan(id, { plan }) : await createPlan(plan);
-      if (linked && version === linkVersion()) writeLink(summary.id);
+      const finish = begin();
+      const summary = over
+        ? await changePlan(over.id, { plan, revision: over.revision })
+        : await createPlan(plan);
+      // Storage that fails here only means the next save is a new one. The plan itself is saved.
+      try {
+        finish({ id: summary.id, revision: summary.revision });
+      } catch {}
       setDone({ id: summary.id, text });
       notify({ text: "Plan saved" });
     } catch (e) {
@@ -59,10 +63,13 @@ export function SavePlan({ plan, linked }: { plan: Plan; linked: boolean }) {
         expired();
         setOffer(true);
         setError("You've been signed out. Sign in again to save.");
-      } else if (id && statusOf(e) === 404) {
-        clearLink(id);
+      } else if (over && statusOf(e) === 404) {
+        unlinkDraft(over.id);
         setError("That saved plan no longer exists. You can save this as a new plan.");
-      } else setError(problemText(e));
+      } else {
+        if (over && statusOf(e) === 409) setMovedOn(over.id + ":" + over.revision);
+        setError(problemText(e));
+      }
     } finally {
       lock.current = false;
       setBusy(false);
@@ -90,7 +97,7 @@ export function SavePlan({ plan, linked }: { plan: Plan; linked: boolean }) {
           </>
         ) : (
           <button className="secondary" disabled={busy} onClick={() => void save()}>
-            <Save /> Save plan
+            <Save /> {link ? "Save as new" : "Save plan"}
           </button>
         )}
         <small>A saved plan can be checked every day.</small>

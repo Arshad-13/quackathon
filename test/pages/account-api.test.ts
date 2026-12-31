@@ -21,6 +21,7 @@ const summary = {
   id: "p1",
   name: "Trip",
   watched: false,
+  revision: 1,
   createdAt: at,
   updatedAt: at,
   latest: { checkedAt: at, counts: { holds: 1, at_risk: 0, broken: 0, unchecked: 0 }, affected: 0 },
@@ -60,12 +61,13 @@ test("requests carry the method, the body and a safe address", async () => {
     return Response.json(summary);
   };
   await createPlan(samplePlan, send);
-  await changePlan("a/b?c", { watched: true }, send);
+  await changePlan("a/b?c", { plan: samplePlan, revision: 4 }, send);
   assert.equal(seen[0][0], "/api/plans");
   assert.equal(seen[0][1].method, "POST");
   assert.deepEqual(JSON.parse(seen[0][1].body as string), { plan: samplePlan });
   assert.equal(seen[1][0], "/api/plans/a%2Fb%3Fc");
   assert.equal(seen[1][1].method, "PATCH");
+  assert.equal(JSON.parse(seen[1][1].body as string).revision, 4);
 });
 
 test("a refusal shows the server's words and keeps the status", async () => {
@@ -105,6 +107,8 @@ test("wrong shapes are refused", async () => {
     { ...summary, updatedAt: "soon" },
     { ...summary, latest: { ...summary.latest, counts: { holds: 1 } } },
     { ...summary, latest: null },
+    { ...summary, revision: undefined },
+    { ...summary, missed: "soon" },
   ];
   for (const bad of summaries) await assert.rejects(listPlans(answer({ plans: [bad] })), ApiError);
   const entries = [
@@ -131,4 +135,13 @@ test("lost connections, timeouts and unknown errors never show raw text", async 
     "That took too long. Try again.",
   );
   assert.equal(await throwing(new Error("ECONNRESET at 10.0.0.1")), FAILED);
+});
+
+test("one unreadable stored report becomes a failed check, not the whole page", async () => {
+  const odd = { ...good, id: "c3", report: { ...sampleReport, results: [] } };
+  const found = await getPlan("p1", answer({ ...detail, history: [odd, good] }));
+  assert.deepEqual(found.history, [
+    { id: "c3", checkedAt: at, trigger: "daily", error: "This result can't be shown." },
+    good,
+  ]);
 });

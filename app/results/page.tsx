@@ -7,6 +7,7 @@ import type { PlanReport } from "../../src/types.ts";
 import { useIsland } from "../components/Workspace";
 import { Report } from "../components/results/Report";
 import { SavePlan } from "../components/account/SavePlan";
+import { UNLINK_EVENT, beginRelink, linkFor, type SavedLink } from "../components/account/draft.ts";
 import { dateText } from "../components/results/Evidence";
 import {
   DRAFT_KEY,
@@ -26,6 +27,8 @@ export default function Results() {
   const [busy, setBusy] = useState(true),
     [error, setError] = useState("");
   const [draft, setDraft] = useState<string | null>(null);
+  // The saved plan that the shown report's plan came from, read once for each report.
+  const [from, setFrom] = useState<SavedLink>();
   const request = useRef<AbortController | null>(null);
   const check = useCallback(async () => {
     request.current?.abort();
@@ -82,10 +85,25 @@ export default function Results() {
         setDraft(localStorage.getItem(DRAFT_KEY));
       } catch {}
     }
+    function unlinked() {
+      setFrom(undefined);
+      read();
+    }
     read();
     window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
+    window.addEventListener(UNLINK_EVENT, unlinked);
+    return () => {
+      window.removeEventListener("storage", read);
+      window.removeEventListener(UNLINK_EVENT, unlinked);
+    };
   }, []);
+  useEffect(() => {
+    try {
+      setFrom(report && linkFor(localStorage.getItem(DRAFT_KEY), report.plan));
+    } catch {
+      setFrom(undefined);
+    }
+  }, [report]);
   useEffect(() => {
     if (busy) setActivity(<span className={s.busy}>Checking…</span>);
     return () => setActivity(null);
@@ -100,7 +118,21 @@ export default function Results() {
           <RefreshCw /> Check again
         </button>
       </div>
-      {!busy && report && <SavePlan plan={report.plan} linked={!draftDiffers(draft, report.plan)} />}
+      {!busy && report && (
+        <SavePlan
+          plan={report.plan}
+          // Not offered once the draft has moved on: that would save an older version over it.
+          link={from && linkFor(draft, report.plan)?.id === from.id ? from : undefined}
+          begin={() => {
+            const relink = beginRelink(report.plan, localStorage);
+            return (to) => {
+              relink(to);
+              setFrom(to);
+              setDraft(localStorage.getItem(DRAFT_KEY));
+            };
+          }}
+        />
+      )}
       {busy ? (
         <section className={s.blank} role="status">
           <img src="/pip.svg" width="165" alt="Pip the brass inspector" />
