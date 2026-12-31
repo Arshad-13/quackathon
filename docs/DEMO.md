@@ -9,7 +9,9 @@ Target length **2 minutes 45 seconds**. Use the developer example to show a brok
 - One visitor can start 6 new or edited plans a minute. Wait a minute if you hit the limit.
 - The same plan checked again within 2 minutes shows the saved answer, with the same check time, if nothing was left unchecked.
 - Start with an empty builder, or be ready to choose **Replace draft** after importing.
-- Keep keys and provider connection screens out of the recording.
+- Sign in before recording. Save the developer example, open it from **My plans**, choose **Check now** and turn on **Check every day**. Do this the day before if you can, so the history also has a daily check.
+- Your GitHub name shows in the menu and on **My plans**.
+- Keep keys, the GitHub sign-in page and provider connection screens out of the recording.
 
 | Time | Show | Say |
 | --- | --- | --- |
@@ -18,7 +20,7 @@ Target length **2 minutes 45 seconds**. Use the developer example to show a brok
 | 0:45–1:20 | Choose **Check plan**. Expand the lodash result. Point to the reading, limit, source and check time. | “These checks run live. FactLock compares the evidence with the limit, and keeps the source and the time.” |
 | 1:20–1:50 | Show **The ripple effect**. Select Release approval. | “The broken lodash check reaches Dependency review, and then Release approval. When evidence is missing, FactLock says ‘Couldn’t check.’ Only a broken check marks plan parts.” |
 | 1:50–2:20 | Scroll to the bottom, open **How Produck did this**, then open the lodash steps. | “Produck searches for a route and then executes it. This check uses OSV for advisories and reads deps.dev to confirm the version exists. Every step is listed, including retries and backups.” |
-| 2:20–2:35 | Go back with **Edit plan** and choose **Download**. | “The plan is a small JSON file. A daily GitHub workflow can recheck it and update a badge.” |
-| 2:35–2:45 | Return to the results and end on the affected plan parts and project name. | “Now the team knows which decision to reopen and which evidence to check.” |
+| 2:20–2:35 | Open the menu, choose **My plans**, then the saved plan. Point to **Check every day** and scroll to **History**. | “Save the plan, and FactLock checks it again every day and keeps a history of what changed. You only need an account for saving, not for checking.” |
+| 2:35–2:45 | Scroll up to **The ripple effect** on the same page and end there. | “Now the team knows which decision to reopen and which evidence to check.” |
 
 If a live service is unavailable during recording, show the **Couldn't check** result and its reason, or record again later. The total leaves 15 seconds before the three-minute cutoff.
