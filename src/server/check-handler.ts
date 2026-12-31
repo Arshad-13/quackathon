@@ -35,7 +35,9 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
   const running = new Map<string, Promise<JobResult>>();
   const timeoutMs = options.executionTimeoutMs ?? EXECUTION_TIMEOUT_MS;
 
-  function start(key: string, plan: Plan) {
+  let freshRuns = 0;
+
+  function start(key: string, runKey: string, plan: Plan) {
     const expires = now() + timeoutMs;
     let timer: ReturnType<typeof setTimeout>;
     const deadline = new Promise<never>((_, reject) => {
@@ -50,7 +52,7 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
       throw new Error(SAFE_ERROR);
     });
     const response = Promise.race([work, deadline]);
-    running.set(key, response);
+    running.set(runKey, response);
     // The HTTP deadline does not cancel runPlan. Keep its slot until the engine settles.
     void work.then((result) => {
       if (now() >= expires || !result.cacheable || Buffer.byteLength(result.body) > MAX_CACHED_REPORT_BYTES) return;
@@ -61,12 +63,16 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
       cache.set(key, { body: result.body, expires: now() + CACHE_TTL_MS });
     }, () => {}).finally(() => {
       clearTimeout(timer);
-      running.delete(key);
+      running.delete(runKey);
     });
     return response;
   }
 
-  return async (request: Request): Promise<Response> => {
+  /**
+   * `fresh` is for our own server code: the answer then comes from a run that starts now, never from the
+   * cache or a run already going. Every limit still applies.
+   */
+  return async (request: Request, { fresh = false } = {}): Promise<Response> => {
     if (request.method !== "POST") return failure({ status: 405, message: "Use POST to check a plan" });
     if (!policy.allows(request)) return failure({ status: 403, message: "Check plans from the FactLock website" });
 
@@ -90,16 +96,17 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
       const key = createHash("sha256").update(JSON.stringify(checked.plan)).digest("hex");
       const time = now();
       for (const [id, entry] of cache) if (entry.expires <= time) cache.delete(id);
-      const saved = cache.get(key);
+      const saved = fresh ? undefined : cache.get(key);
       if (saved) return reportResponse(saved.body, "hit");
-      const existing = running.get(key);
+      const existing = fresh ? undefined : running.get(key);
       if (existing) return reportResponse((await existing).body, "shared");
 
       if (running.size >= MAX_EXECUTIONS)
         return failure({ status: 429, message: "FactLock is checking other plans. Try again shortly", retry: BUSY_RETRY_SECONDS });
       const wait = admitExecution(visitor);
       if (wait) return limited("Too many new plan checks", wait);
-      return reportResponse((await start(key, checked.plan)).body, "miss");
+      const runKey = fresh ? `${key}#${++freshRuns}` : key;
+      return reportResponse((await start(key, runKey, checked.plan)).body, "miss");
     } catch (error) {
       if (error instanceof RequestProblem) return failure({ status: error.status, message: error.message });
       // A RouterError can carry raw provider text. Never serialize or log the caught object.
@@ -108,7 +115,7 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
   };
 }
 
-function assertNoKey(body: string, key: string | undefined) {
+export function assertNoKey(body: string, key: string | undefined) {
   if (key && (body.includes(JSON.stringify(key).slice(1, -1)) || body.includes(encodeURIComponent(key))))
     throw new Error("Unsafe verification response");
 }

@@ -281,6 +281,54 @@ input[type="checkbox"] {
 .dial {
   background: var(--raised);
 }
+/* "Sign in" and, signed in, the menu button are pills rather than circles. */
+.bar > .enter,
+.bar > .me {
+  position: relative;
+  width: auto;
+  height: 40px;
+  border-radius: 40px;
+  border: 1px solid var(--accent);
+}
+.bar > .enter {
+  padding: 0 16px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bar > .me {
+  padding: 0 10px 0 5px;
+  border-color: var(--line);
+}
+.bar > .me:hover {
+  border-color: var(--accent);
+}
+/* A 44 px hit area around the 40 px pill. */
+.bar > .enter::after,
+.bar > .me::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.cta:disabled:hover {
+  background: var(--gold);
+  transform: none;
+}
+@media (forced-colors: active) {
+  .cta {
+    border: 1px solid ButtonText;
+  }
+}
+@media (max-width: 380px) {
+  .bar:has(> .enter) .wordmark {
+    display: none;
+  }
+}
 .dial svg {
   color: var(--accent);
   animation: turn 0.5s;
@@ -289,8 +337,19 @@ input[type="checkbox"] {
   display: grid;
   padding: 9px 14px;
   min-width: min(290px, 80vw);
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+}
+/* Full width, so every divider is the same length. */
+.menu > :focus-visible {
+  outline-offset: -2px;
 }
 .menu > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
   text-align: left;
   padding: 10px 0;
   border-top: 1px solid var(--line);
@@ -350,6 +409,10 @@ input[type="checkbox"] {
   }
   .navlinks {
     display: none;
+  }
+  /* The bar is below the menu here, so nothing is above its first item. */
+  .menu > :first-child {
+    border-top: none;
   }
   .notice {
     position: absolute;

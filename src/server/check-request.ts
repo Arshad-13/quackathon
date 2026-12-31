@@ -90,10 +90,21 @@ function ipv6Visitor(ip: string): string {
 }
 
 export async function readJson(request: Request, timeoutMs = BODY_TIMEOUT_MS): Promise<unknown> {
+  const text = await readText(request, MAX_BODY_BYTES, timeoutMs);
+  if (!text.trim()) throw new RequestProblem(400, "Send a plan as JSON");
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new RequestProblem(400, "Send a valid UTF-8 JSON plan");
+  }
+}
+
+/** The body as text, or "" when there is none. It stops reading at `maxBytes`, whatever the headers say. */
+export async function readText(request: Request, maxBytes: number, timeoutMs = BODY_TIMEOUT_MS): Promise<string> {
   const length = request.headers.get("content-length");
   if (length !== null && !/^\d+$/.test(length)) throw new RequestProblem(400, "Invalid request length");
-  if (length !== null && Number(length) > MAX_BODY_BYTES) throw tooLarge();
-  if (!request.body) throw new RequestProblem(400, "Send a plan as JSON");
+  if (length !== null && Number(length) > maxBytes) throw tooLarge();
+  if (!request.body) return "";
 
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -110,13 +121,12 @@ export async function readJson(request: Request, timeoutMs = BODY_TIMEOUT_MS): P
       signal.throwIfAborted();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_BODY_BYTES) throw tooLarge();
+      if (bytes > maxBytes) throw tooLarge();
       text += decoder.decode(value, { stream: true });
     }
     complete = true;
     text += decoder.decode();
-    if (!text.trim()) throw new RequestProblem(400, "Send a plan as JSON");
-    return JSON.parse(text);
+    return text;
   } catch (error) {
     if (error instanceof RequestProblem) throw error;
     if (signal.aborted) throw new RequestProblem(408, "The request body did not arrive in time");
