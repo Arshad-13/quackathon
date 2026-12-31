@@ -6,6 +6,7 @@ import { loadPlan } from "../../src/plan/store.ts";
 import type { PlanReport } from "../../src/types.ts";
 import { useIsland } from "../components/Workspace";
 import { Report } from "../components/results/Report";
+import { SavePlan } from "../components/account/SavePlan";
 import { dateText } from "../components/results/Evidence";
 import {
   DRAFT_KEY,
@@ -99,6 +100,7 @@ export default function Results() {
           <RefreshCw /> Check again
         </button>
       </div>
+      {!busy && report && <SavePlan plan={report.plan} linked={!draftDiffers(draft, report.plan)} />}
       {busy ? (
         <section className={s.blank} role="status">
           <img src="/pip.svg" width="165" alt="Pip the brass inspector" />

@@ -11,9 +11,11 @@
     "smoke": "node scripts/smoke.ts",
     "typecheck": "next typegen && tsc",
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/migrate.ts && next build",
     "start": "next start",
-    "samples": "node scripts/capture-samples.ts"
+    "samples": "node scripts/capture-samples.ts",
+    "db:migrate": "node scripts/migrate.ts",
+    "db:dev": "node scripts/dev-db.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

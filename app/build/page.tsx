@@ -13,6 +13,8 @@ import { Connections } from "../components/Connections";
 import { DRAFT_KEY, forgetReport } from "../components/results/check.ts";
 import { CheckIcon } from "../components/checks";
 import { AssumptionEditor, Picker } from "../components/builder/AssumptionEditor";
+import { SavePlan } from "../components/account/SavePlan";
+import { clearLink, takeOver, writeLink } from "../components/account/link.ts";
 import s from "../components/builder/builder.module.css";
 
 const fresh: Plan = { version: 1, name: "Untitled plan", assumptions: [], parts: [] };
@@ -20,7 +22,7 @@ type Panel =
   | { kind: "choose" }
   | { kind: "edit"; type: AssumptionType; old?: Assumption }
   | { kind: "part"; part: PlanPart }
-  | { kind: "replace"; next: Plan };
+  | { kind: "replace"; next: Plan; link?: string };
 /** `lost` means there is a draft that can't be read, which must not be replaced unasked. */
 function restore(): { plan: Plan; lost?: boolean } {
   const draft = localStorage.getItem(DRAFT_KEY);
@@ -72,13 +74,18 @@ export default function Builder() {
       setError("Browser storage is unavailable. Download your plan to keep it.");
     }
   }
-  function replace(next: Plan, current = plan) {
-    if (
-      (current.assumptions.length || current.parts.length) &&
-      JSON.stringify(current) !== JSON.stringify(next)
-    )
-      setPanel({ kind: "replace", next });
-    else change(next);
+  /** A different plan takes over the draft, so it no longer belongs to the plan it was saved as. */
+  function take(next: Plan, link?: string) {
+    if (link) writeLink(link);
+    else clearLink();
+    change(next);
+  }
+  function replace(next: Plan, current = plan, link?: string) {
+    const same = JSON.stringify(current) === JSON.stringify(next);
+    if ((current.assumptions.length || current.parts.length) && !same)
+      setPanel({ kind: "replace", next, link });
+    else if (same && !link) change(next);
+    else take(next, link);
   }
   useEffect(() => {
     let initial = fresh,
@@ -86,13 +93,20 @@ export default function Builder() {
     try {
       ({ plan: initial, lost } = restore());
       setSaved(!!localStorage.getItem(DRAFT_KEY));
-      if (lost) setError("Could not restore the saved draft.");
+      if (lost) {
+        setError("Could not restore the saved draft.");
+        clearLink();
+      }
     } catch {
       setError("Could not restore the saved draft.");
     }
     setPlan(initial);
     const query = new URLSearchParams(location.search);
-    if (query.has("example")) {
+    const opened = takeOver();
+    if (opened) {
+      if (lost) setError("Could not restore the saved draft, so your saved plan did not replace it.");
+      else replace(opened.plan, initial, opened.id);
+    } else if (query.has("example")) {
       if (lost) setError("Could not restore the saved draft, so the example did not replace it.");
       else replace(samplePlan, initial);
       history.replaceState(history.state, "", "/build");
@@ -147,6 +161,12 @@ export default function Builder() {
       setError("Could not open that file.");
     }
   }
+  // What "Check plan" would accept. Only such a plan can be saved.
+  const valid = validatePlan(plan);
+  const savable =
+    valid.ok && valid.plan.assumptions.every((a) => !checkers[a.type].validate(a.input))
+      ? valid.plan
+      : undefined;
   function verify() {
     const valid = checked();
     if (!valid) return;
@@ -249,6 +269,7 @@ export default function Builder() {
           Check plan <ArrowUpRight />
         </button>
       </div>
+      {savable && <SavePlan plan={savable} linked />}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -322,7 +343,7 @@ export default function Builder() {
               This will replace “{plan.name}” with “{panel.next.name}”.
             </p>
             <div className="actions">
-              <button className="cta" onClick={() => change(panel.next)}>
+              <button className="cta" onClick={() => take(panel.next, panel.link)}>
                 Replace draft
               </button>
               <button onClick={() => setPanel(undefined)}>Cancel</button>

@@ -108,7 +108,7 @@ export function createCheckHandler(runPlan: (plan: Plan) => Promise<PlanReport>,
   };
 }
 
-function assertNoKey(body: string, key: string | undefined) {
+export function assertNoKey(body: string, key: string | undefined) {
   if (key && (body.includes(JSON.stringify(key).slice(1, -1)) || body.includes(encodeURIComponent(key))))
     throw new Error("Unsafe verification response");
 }

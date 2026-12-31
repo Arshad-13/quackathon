@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Sun, Moon, Menu, X, Volume2, VolumeX, RotateCcw } from "lucide-react";
+import { AccountProvider } from "./account/AccountProvider";
+import { AccountLink, AccountMenu } from "./account/AccountNav";
 
 type Notice = { text: string; undo?: () => void };
 type Controls = { notify: (n: Notice | null) => void; setActivity: (a: ReactNode) => void };
@@ -180,99 +182,103 @@ export function Workspace({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user" transition={{ type: "spring", stiffness: 365, damping: 31 }}>
       <Context.Provider value={{ notify, setActivity }}>
-        <div className="dock">
-          <motion.nav
-            layout
-            ref={nav}
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-            }}
-            className="island"
-            aria-label="Main"
-            style={{ borderRadius: 32 }}
-          >
-            <motion.div layout="position" className="bar">
-              <Link href="/" className="brand" aria-label="FactLock home">
-                {compact || activity ? <img src="/pip.svg" width="36" alt="Pip" /> : <Mark />}
-                {!compact && !activity && "FactLock"}
-              </Link>
-              {!open && notice ? (
-                <span ref={noticeBox} role="status" className="notice">
-                  {notice.text}
-                  {notice.undo && (
-                    <button
-                      onClick={() => {
-                        notice.undo?.();
-                        notify(null);
-                      }}
-                    >
-                      <RotateCcw /> Undo
-                    </button>
-                  )}
-                </span>
-              ) : !open && activity ? (
-                activity
-              ) : (
-                !compact && (
-                  <div className="navlinks">
-                    {["/build", "/results"].map((url, i) => (
-                      <Link aria-current={path === url ? "page" : undefined} key={url} href={url}>
-                        {["Builder", "Results"][i]}
-                      </Link>
-                    ))}
-                  </div>
-                )
-              )}
-              <button
-                onClick={theme}
-                className="dial"
-                aria-label={light ? "Use dark mode" : "Use light mode"}
-              >
-                {light ? <Moon /> : <Sun />}
-              </button>
-              <button
-                aria-expanded={open}
-                aria-label={open ? "Close menu" : "Open menu"}
-                onClick={() => setOpen(!open)}
-              >
-                {open ? <X /> : <Menu />}
-              </button>
-            </motion.div>
-            <AnimatePresence>
-              {open && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="menu"
-                  onClick={(e) => {
-                    if ((e.target as Element).closest("a")) setOpen(false);
-                  }}
-                >
-                  <Link href="/">Home</Link>
-                  <Link href="/build">Plan builder</Link>
-                  <Link href="/results">Verification results</Link>
-                  {path === "/build" &&
-                    ["import", "export"].map((action) => (
+        <AccountProvider>
+          <div className="dock">
+            <motion.nav
+              layout
+              ref={nav}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+              }}
+              className="island"
+              aria-label="Main"
+              style={{ borderRadius: 32 }}
+            >
+              <motion.div layout="position" className="bar">
+                <Link href="/" className="brand" aria-label="FactLock home">
+                  {compact || activity ? <img src="/pip.svg" width="36" alt="Pip" /> : <Mark />}
+                  {!compact && !activity && "FactLock"}
+                </Link>
+                {!open && notice ? (
+                  <span ref={noticeBox} role="status" className="notice">
+                    {notice.text}
+                    {notice.undo && (
                       <button
-                        key={action}
                         onClick={() => {
-                          setOpen(false);
-                          document.getElementById(action)?.click();
+                          notice.undo?.();
+                          notify(null);
                         }}
                       >
-                        {action === "import" ? "Import plan" : "Download plan"}
+                        <RotateCcw /> Undo
                       </button>
-                    ))}
-                  <button onClick={() => setSound(!sound)}>
-                    {sound ? <Volume2 /> : <VolumeX />} Sound {sound ? "on" : "off"}
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.nav>
-        </div>
-        <main key={path}>{children}</main>
+                    )}
+                  </span>
+                ) : !open && activity ? (
+                  activity
+                ) : (
+                  !compact && (
+                    <div className="navlinks">
+                      {["/build", "/results"].map((url, i) => (
+                        <Link aria-current={path === url ? "page" : undefined} key={url} href={url}>
+                          {["Builder", "Results"][i]}
+                        </Link>
+                      ))}
+                      <AccountLink />
+                    </div>
+                  )
+                )}
+                <button
+                  onClick={theme}
+                  className="dial"
+                  aria-label={light ? "Use dark mode" : "Use light mode"}
+                >
+                  {light ? <Moon /> : <Sun />}
+                </button>
+                <button
+                  aria-expanded={open}
+                  aria-label={open ? "Close menu" : "Open menu"}
+                  onClick={() => setOpen(!open)}
+                >
+                  {open ? <X /> : <Menu />}
+                </button>
+              </motion.div>
+              <AnimatePresence>
+                {open && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="menu"
+                    onClick={(e) => {
+                      if ((e.target as Element).closest("a")) setOpen(false);
+                    }}
+                  >
+                    <Link href="/">Home</Link>
+                    <Link href="/build">Plan builder</Link>
+                    <Link href="/results">Verification results</Link>
+                    <AccountMenu />
+                    {path === "/build" &&
+                      ["import", "export"].map((action) => (
+                        <button
+                          key={action}
+                          onClick={() => {
+                            setOpen(false);
+                            document.getElementById(action)?.click();
+                          }}
+                        >
+                          {action === "import" ? "Import plan" : "Download plan"}
+                        </button>
+                      ))}
+                    <button onClick={() => setSound(!sound)}>
+                      {sound ? <Volume2 /> : <VolumeX />} Sound {sound ? "on" : "off"}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.nav>
+          </div>
+          <main key={path}>{children}</main>
+        </AccountProvider>
       </Context.Provider>
     </MotionConfig>
   );
