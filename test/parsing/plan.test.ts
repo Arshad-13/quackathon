@@ -5,6 +5,7 @@ import type { RunOptions } from "../../src/engine/run.ts";
 import { readExtraction } from "../../src/parsing/extraction.ts";
 import { createParseHandler } from "../../src/parsing/handler.ts";
 import { configuredInference } from "../../src/parsing/inference.ts";
+import { findAffected } from "../../src/plan/ripple.ts";
 import { loadSample } from "../../src/samples/load.ts";
 
 const name = "Field research";
@@ -84,6 +85,31 @@ test("keeps clarification questions and omits incomplete, strict, and unsupporte
   assert.equal(readExtraction(extraction([], [], ["Which Springfield?"]), "We will visit Springfield.").plan, null);
 });
 
+test("keeps both named branches of a plan when one branch has only unsupported requirements", () => {
+  const prose = `${budgetSource} Staffing needs two certified operators. The opening depends on Procurement and Staffing. Procurement depends on the equipment budget.`;
+  const parts = [
+    { id: "procurement", name: "Procurement", dependsOn: ["currency"] },
+    { id: "staffing", name: "Staffing", dependsOn: [] },
+    { id: "opening", name: "Opening", dependsOn: ["procurement", "staffing"] },
+  ];
+  const warning = "FactLock cannot verify that two certified operators are available.";
+  const { plan, questions } = readExtraction(extraction([equipment], parts, [warning]), prose);
+  assert.ok(plan);
+  assert.deepEqual(plan.parts, parts);
+  assert.deepEqual(plan.assumptions.map(({ id }) => id), ["currency"]);
+  assert.deepEqual(questions, [warning]);
+  assert.deepEqual(findAffected(plan, [{
+    assumptionId: "currency", status: "broken", checkedAt: "2026-12-30T12:00:00Z", trace: [],
+  }]), [
+    { partId: "procurement", because: ["currency"] },
+    { partId: "opening", because: ["currency"] },
+  ]);
+
+  const unsupportedLink = { ...parts[1], dependsOn: ["certified-operators"] };
+  assert.throws(() => readExtraction(extraction([equipment], [parts[0], unsupportedLink, parts[2]], [warning]), prose),
+    /Invalid plan extraction/);
+});
+
 test("accepts an inclusive lower bound and delegates semantic input checking", () => {
   const source = "Pune must get no less than 10 mm of rain over three days.";
   const item = { ...rain, source, limit: { op: ">=", value: 10 } };
@@ -141,6 +167,7 @@ test("uses schema-constrained output for supported Groq models", async () => {
     const { assumptions } = body.response_format.json_schema.schema.properties;
     assert.equal(assumptions.items.anyOf.length, 6);
     assert.equal(body.reasoning_format, "hidden");
+    assert.equal(body.temperature, 0);
     return Response.json({ choices: [{ message: { content: JSON.stringify(extraction([])) } }] });
   });
   assert.ok(infer);
