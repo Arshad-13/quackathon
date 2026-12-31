@@ -13,6 +13,7 @@ import { Connections } from "../components/Connections";
 import { DRAFT_KEY, forgetReport } from "../components/results/check.ts";
 import { CheckIcon } from "../components/checks";
 import { AssumptionEditor, Picker } from "../components/builder/AssumptionEditor";
+import { ParsePlan } from "../components/builder/ParsePlan";
 import { SavePlan } from "../components/account/SavePlan";
 import { UNLINK_EVENT, draftSession, takeOver, type SavedLink } from "../components/account/draft.ts";
 import s from "../components/builder/builder.module.css";
@@ -20,6 +21,7 @@ import s from "../components/builder/builder.module.css";
 const fresh: Plan = { version: 1, name: "Untitled plan", assumptions: [], parts: [] };
 type Panel =
   | { kind: "choose" }
+  | { kind: "parse" }
   | { kind: "edit"; type: AssumptionType; old?: Assumption }
   | { kind: "part"; part: PlanPart }
   | { kind: "replace"; next: Plan; link?: SavedLink };
@@ -290,6 +292,7 @@ export default function Builder() {
         <span className="label">Plan builder {saved && " / Saved locally"}</span>
         <div className="actions">
           <button onClick={() => replace(fresh)}>New plan</button>
+          <button onClick={() => setPanel({ kind: "parse" })}>Paste written plan</button>
           <button id="import" onClick={() => file.current?.click()}>
             <Upload /> Import
           </button>
@@ -412,6 +415,7 @@ export default function Builder() {
         <button className={s.close} aria-label="Close" onClick={() => setPanel(undefined)}>
           <X />
         </button>
+        {panel?.kind === "parse" && <ParsePlan accept={(next) => replace(next)} />}
         {panel?.kind === "choose" && <Picker choose={(type) => setPanel({ kind: "edit", type })} />}
         {panel?.kind === "edit" && <AssumptionEditor old={panel.old} type={panel.type} save={save} />}
         {panel?.kind === "replace" && (

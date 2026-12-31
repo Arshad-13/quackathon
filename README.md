@@ -35,6 +35,8 @@ The checks run live through Produck, so the server needs your own key. Get one a
 
 Accounts are optional. Without a database and a sign-in app, the site runs without them. To set them up, see [Accounts](docs/ACCOUNTS.md).
 
+To suggest checks and dependencies from pasted prose in the builder, configure a server-side inference endpoint. See [Natural-language plan parsing](docs/NATURAL_LANGUAGE_PARSING.md).
+
 | Page | What it does |
 | --- | --- |
 | [localhost:3000](http://localhost:3000) | Home page with sample readings |
