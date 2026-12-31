@@ -1,6 +1,6 @@
-﻿# Phase 3 accuracy testing
+# Phase 3 accuracy testing
 
-Base commit: `6786c12` (`origin/main` at branch creation).
+Written against `6786c12`, then rerun on 31 December 2026 with `main` at `8ab439e`, which includes accounts.
 
 Run the acceptance matrix with `node --test test/accuracy/phase-3.test.ts`. It submits the example-plan data to the real HTTP check handler, which invokes shared plan validation, the execution engine, the registered checkers, result sanitisation and dependency propagation. Only Produck search and execute responses are simulated. Saved responses are loaded from `src/samples/api/`; controlled variants supply missing measurements, single-record company results, empty routes and the exchange-rate boundary. The clock is fixed at 2026-12-30 12:00 UTC. Cases 1–14 isolate the affected assumption and retain applicable example dependencies. Case 15 uses the complete small-business plan.
 
@@ -28,10 +28,28 @@ The tests assert exact provider execute counts and trace entries. Unchecked case
 
 No accuracy defect or false Holds was reproduced in this matrix. The Phase 3 input checklist accepts rejection during either plan or checker validation. Cases 3 and 9 are structurally accepted by `src/plan/validate.ts`; the engine returns their checker validation messages before discovery. Case 15 uses the precise observation to decide the verdict. Its `limitUsed` display field rounds to 1 under the existing three-decimal convention in `src/engine/judge.ts`.
 
-J1 and the fixture-based portion of J3 were verified. J2, comparison with current provider websites, and live false-Holds assessment remain unverified. This run uses saved and controlled fixtures under the requested test scope.
+J1 and the fixture-based portion of J3 were verified. J2, comparing live values by hand with the providers' own websites, is still to do.
+
+## Live run
+
+On 31 December 2026, about 2:50 PM IST, the inputs that don't need a made-up provider answer were also checked live through Produck, using the command-line check.
+
+| # | Input | Live result |
+| --- | --- | --- |
+| 1 | Bare `Springfield` | Couldn't check, asks for a region or country |
+| 2 | `Punnezz` | Couldn't check, no exact match |
+| 3 | 17 days | Couldn't check, asks for 1 to 16 days |
+| 7 | DOI as a link and bare | Both Hold |
+| 9 | lodash `^4.17.21` | Couldn't check, asks for one exact version |
+| 10 | lodash `999.0.0` | Couldn't check, npm has no such version |
+| 13 | Pune to Pune | Holds at 0 km |
+
+## Can these tests fail?
+
+Nine deliberate bugs were put into throwaway copies of the app, such as accepting a similar company name or treating a missing package version as safe. The matching test failed for eight of them. The ninth removed one of the two guards against a short forecast. The other guard still refused it, and with both removed, test 4 failed.
 
 ## Verification
 
 - Focused suite: 15 passed, 0 failed.
-- Complete suite: 234 passed, 0 failed, 0 skipped.
+- Complete suite with accounts merged: 308 passed, 0 failed.
 - `npm run typecheck` and `npm run build` passed.
