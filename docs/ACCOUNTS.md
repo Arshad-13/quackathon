@@ -1,0 +1,44 @@
+# Accounts: sign in, saved plans and daily checks
+
+Checking a plan never needs an account. Signing in adds saved plans, a daily re-check and a history.
+
+## Rules
+
+1. **Off by default.** Without `DATABASE_URL`, `BETTER_AUTH_SECRET` and at least one provider's id and secret,
+   accounts are off: `/api/account` says `{ "enabled": false }`, the other account addresses answer 503, and the
+   site looks and works exactly as before. Nothing may fail at build time or import time.
+2. **Your plans are yours.** Every query on plans or checks filters by the signed-in user. Someone else's plan
+   answers 404, the same as one that doesn't exist.
+3. **No wrong "Holds".** A failed check is stored as an error, never as a result. A plan that was edited after its
+   last check must not show that check as current: an edit removes `latest` until the next check.
+4. **Never trust the browser's report.** Only the server writes checks, from its own run.
+5. **Same protection as `/api/check`.** Changing requests must come from our own site (`requestPolicy`), bodies are
+   JSON of at most 32 KiB, and a manual check goes through the same visitor limits and cache.
+6. **Little personal data.** Name, email and picture from the provider, no passwords, no IP addresses in sessions,
+   and provider tokens are encrypted. Deleting an account deletes its plans and checks.
+7. **No secrets in answers or logs.** Never log a caught database, provider or Produck error object.
+
+## Parts
+
+| Part | Files |
+|---|---|
+| Contract | `src/accounts/types.ts` |
+| Database, store and sign-in | `src/accounts/*.ts` except `types.ts` |
+| Addresses | `app/api/auth/`, `app/api/account/`, `app/api/plans/`, `app/api/cron/` |
+| Tables | `db/schema.sql` for ours, Better Auth's own migration for its four |
+| Pages | `app/plans/`, `app/privacy/`, `app/components/account/` |
+
+## Daily check
+
+Vercel calls `/api/cron/daily` once a day with `CRON_SECRET`. It checks watched plans, the longest-waiting first, two
+at a time, and starts no new plan after 200 seconds. Running it twice on one day checks nothing twice.
+
+## Settings on Vercel
+
+| Name | Where it comes from |
+|---|---|
+| `DATABASE_URL` | Added by the Neon integration |
+| `BETTER_AUTH_SECRET` | A long random text |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | A GitHub OAuth app, with the callback `/api/auth/callback/github` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional |
+| `CRON_SECRET` | A long random text |
