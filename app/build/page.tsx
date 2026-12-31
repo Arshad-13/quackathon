@@ -13,6 +13,8 @@ import { Connections } from "../components/Connections";
 import { DRAFT_KEY, forgetReport } from "../components/results/check.ts";
 import { CheckIcon } from "../components/checks";
 import { AssumptionEditor, Picker } from "../components/builder/AssumptionEditor";
+import { SavePlan } from "../components/account/SavePlan";
+import { UNLINK_EVENT, draftSession, takeOver, type SavedLink } from "../components/account/draft.ts";
 import s from "../components/builder/builder.module.css";
 
 const fresh: Plan = { version: 1, name: "Untitled plan", assumptions: [], parts: [] };
@@ -20,10 +22,9 @@ type Panel =
   | { kind: "choose" }
   | { kind: "edit"; type: AssumptionType; old?: Assumption }
   | { kind: "part"; part: PlanPart }
-  | { kind: "replace"; next: Plan };
+  | { kind: "replace"; next: Plan; link?: SavedLink };
 /** `lost` means there is a draft that can't be read, which must not be replaced unasked. */
-function restore(): { plan: Plan; lost?: boolean } {
-  const draft = localStorage.getItem(DRAFT_KEY);
+function restore(draft: string | null): { plan: Plan; lost?: boolean } {
   if (draft) {
     const parsed = readPlanFile(draft);
     if (parsed.ok) return { plan: parsed.plan };
@@ -53,46 +54,111 @@ export default function Builder() {
     [panel, setPanel] = useState<Panel>(),
     [error, setError] = useState("");
   const [dragging, setDragging] = useState(false),
-    [saved, setSaved] = useState(false);
+    [saved, setSaved] = useState(false),
+    [link, setLink] = useState<SavedLink>(),
+    [elsewhere, setElsewhere] = useState(false);
+  // This tab's own draft and link. Storage is only touched once the page is in the browser.
+  const [session] = useState(() =>
+    draftSession({
+      getItem: (key) => localStorage.getItem(key),
+      setItem: (key, value) => localStorage.setItem(key, value),
+      removeItem: (key) => localStorage.removeItem(key),
+    }),
+  );
+  const latest = useRef(plan);
   const { notify } = useIsland();
   const router = useRouter(),
     file = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  function change(next: Plan) {
+  function change(next: Plan, write = () => session.write(next)) {
+    latest.current = next;
     setPlan(next);
     setPanel(undefined);
     setError("");
     notify(null);
     try {
-      localStorage.setItem(DRAFT_KEY, writePlanFile(next));
-      setSaved(true);
-      return true;
+      const stored = write();
+      setLink(session.link);
+      setSaved(stored);
+      setElsewhere(!stored);
+      return stored;
     } catch {
+      setLink(session.link);
       setSaved(false);
       setError("Browser storage is unavailable. Download your plan to keep it.");
     }
   }
-  function replace(next: Plan, current = plan) {
-    if (
-      (current.assumptions.length || current.parts.length) &&
-      JSON.stringify(current) !== JSON.stringify(next)
-    )
-      setPanel({ kind: "replace", next });
-    else change(next);
+  /** A different plan takes over the draft, so it no longer belongs to the plan it was saved as. */
+  function take(next: Plan, from?: SavedLink) {
+    change(next, () => session.replace(next, from));
   }
+  function replace(next: Plan, current = plan, from?: SavedLink) {
+    const same = JSON.stringify(current) === JSON.stringify(next);
+    const written = current.assumptions.length || current.parts.length;
+    if (written && !same) setPanel({ kind: "replace", next, link: from });
+    else if (written && !from) change(next);
+    else take(next, from);
+  }
+  /** Loads the draft another tab wrote, with its link. */
+  function load() {
+    try {
+      const found = restore(session.open());
+      if (found.lost) session.unlink();
+      latest.current = found.plan;
+      setPlan(found.plan);
+      setLink(session.link);
+      setSaved(true);
+      setElsewhere(false);
+      setPanel(undefined);
+      setError(found.lost ? "Could not restore the saved draft." : "");
+      // An "Undo" from before would put the old content over the loaded draft.
+      notify(null);
+    } catch {
+      setError("Could not restore the saved draft.");
+    }
+  }
+  useEffect(() => {
+    function changed(e: StorageEvent) {
+      if (e.key !== DRAFT_KEY && e.key !== null) return;
+      try {
+        setElsewhere(!session.sync());
+        setLink(session.link);
+      } catch {}
+    }
+    function unlinked(e: Event) {
+      session.unlink((e as CustomEvent<string | undefined>).detail);
+      setLink(session.link);
+    }
+    window.addEventListener("storage", changed);
+    window.addEventListener(UNLINK_EVENT, unlinked);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener(UNLINK_EVENT, unlinked);
+    };
+  }, []);
   useEffect(() => {
     let initial = fresh,
       lost: boolean | undefined;
     try {
-      ({ plan: initial, lost } = restore());
-      setSaved(!!localStorage.getItem(DRAFT_KEY));
-      if (lost) setError("Could not restore the saved draft.");
+      const draft = session.open();
+      ({ plan: initial, lost } = restore(draft));
+      setSaved(!!draft);
+      if (lost) {
+        setError("Could not restore the saved draft.");
+        session.unlink();
+      }
+      setLink(session.link);
     } catch {
       setError("Could not restore the saved draft.");
     }
+    latest.current = initial;
     setPlan(initial);
     const query = new URLSearchParams(location.search);
-    if (query.has("example")) {
+    const opened = takeOver();
+    if (opened) {
+      if (lost) setError("Could not restore the saved draft, so your saved plan did not replace it.");
+      else replace(opened.plan, initial, opened.link);
+    } else if (query.has("example")) {
       if (lost) setError("Could not restore the saved draft, so the example did not replace it.");
       else replace(samplePlan, initial);
       history.replaceState(history.state, "", "/build");
@@ -147,6 +213,12 @@ export default function Builder() {
       setError("Could not open that file.");
     }
   }
+  // What "Check plan" would accept. Only such a plan can be saved.
+  const valid = validatePlan(plan);
+  const savable =
+    valid.ok && valid.plan.assumptions.every((a) => !checkers[a.type].validate(a.input))
+      ? valid.plan
+      : undefined;
   function verify() {
     const valid = checked();
     if (!valid) return;
@@ -249,6 +321,33 @@ export default function Builder() {
           Check plan <ArrowUpRight />
         </button>
       </div>
+      {elsewhere && (
+        <div role="alert" className="error">
+          <p>
+            This draft was changed in another tab. Changes you make here aren&apos;t being kept in this browser.
+          </p>
+          <div className="actions">
+            <button className="secondary" onClick={load}>
+              Load it
+            </button>
+            <button onClick={() => change(plan, () => session.keep(plan))}>Keep this one</button>
+          </div>
+        </div>
+      )}
+      {savable && (
+        <SavePlan
+          plan={savable}
+          link={link}
+          begin={() => {
+            const finish = session.begin();
+            return (to) => {
+              if (!finish(to)) return;
+              setLink(to);
+              setElsewhere(!session.write(latest.current));
+            };
+          }}
+        />
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -319,10 +418,14 @@ export default function Builder() {
           <>
             <h2>Replace your draft?</h2>
             <p>
-              This will replace “{plan.name}” with “{panel.next.name}”.
+              {plan.name !== panel.next.name
+                ? `This will replace “${plan.name}” with “${panel.next.name}”.`
+                : panel.link
+                  ? `This will replace your draft of “${plan.name}” with the saved version.`
+                  : `This will replace your draft of “${plan.name}” with another plan of the same name.`}
             </p>
             <div className="actions">
-              <button className="cta" onClick={() => change(panel.next)}>
+              <button className="cta" onClick={() => take(panel.next, panel.link)}>
                 Replace draft
               </button>
               <button onClick={() => setPanel(undefined)}>Cancel</button>
