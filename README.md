@@ -20,6 +20,8 @@ flowchart LR
 
 For example, a team preparing a release can check its pinned dependencies for known advisories. If a check is broken, FactLock follows the dependency links through dependency review to release approval. If the provider cannot supply usable evidence, the result is **Couldn't check**.
 
+You can check a plan without an account. Sign in with GitHub to save it, and FactLock checks it again every day and keeps a history of what changed.
+
 ## Try it locally
 
 Use Node.js 24. From the repository root:
@@ -31,11 +33,14 @@ npm run dev
 
 The checks run live through Produck, so the server needs your own key. Get one at [agentic.tryproduck.com/quickstart](https://agentic.tryproduck.com/quickstart). Copy [.env.example](.env.example) to `.env.local` and fill in `PRODUCK_API_KEY`. Git ignores that file. A `PRODUCK_API_KEY` environment variable also works. On Windows, a key saved with `setx` is found too. Never commit a key.
 
+Accounts are optional. Without a database and a sign-in app, the site runs without them. To set them up, see [Accounts](docs/ACCOUNTS.md).
+
 | Page | What it does |
 | --- | --- |
 | [localhost:3000](http://localhost:3000) | Home page with sample readings |
 | [localhost:3000/build](http://localhost:3000/build) | Plan builder: load an example, import or download a plan, and drag checks onto plan parts |
 | [localhost:3000/results](http://localhost:3000/results) | Checks your saved plan live and shows the evidence and the ripple effect. Number limits can be tried with "What if the limit were…". "How Produck did this" is at the bottom |
+| [localhost:3000/plans](http://localhost:3000/plans) | Your saved plans, when accounts are set up |
 
 In the builder, import one of these examples and choose **Check plan**.
 
@@ -84,6 +89,17 @@ One check can take several steps and more than one service:
 
 The website also protects the shared key. Identical plans share one running check, and a report with no unchecked result is reused for 2 minutes. Each visitor can start 6 new plan checks a minute.
 
+## Accounts
+
+Sign in with GitHub on the [live site](https://factlock.vercel.app/plans). The first sign-in creates the account, and FactLock never sees a password.
+
+- **Save** up to 10 plans and open them on any device.
+- **Check every day** rechecks up to 3 of them once a day, through Produck like any other check.
+- **History** shows what changed between checks, such as an assumption going from Holds to Broken. A check that failed or didn't finish is shown as that, never as a result.
+- **Delete** one plan, or your account with everything in it.
+
+FactLock doesn't send alerts yet, so changes appear in the plan's history. The [privacy page](https://factlock.vercel.app/privacy) lists what an account stores.
+
 ## Check from the terminal
 
 ```sh
@@ -92,9 +108,9 @@ node src/cli.ts check examples/researcher.json
 
 The command does not read `.env.local` by itself. Set `PRODUCK_API_KEY` in your shell, or run `node --env-file=.env.local src/cli.ts check examples/researcher.json`. It exits with 1 when an assumption is broken.
 
-## Daily check and badge
+## Daily check and badge for a repository
 
-A GitHub workflow rechecks the plan saved as [factlock.json](factlock.json) on `main` every day, and the badge at `/api/badge` shows the latest result. Ours watches FactLock itself: do the packages it's built with have known vulnerabilities? See [how to set up the daily check and badge](app/api/badge/README.md).
+A plan can also live in a GitHub repository, with no account. A GitHub workflow rechecks the plan saved as [factlock.json](factlock.json) on `main` every day, and the badge at `/api/badge` shows the latest result. Ours watches FactLock itself: do the packages it's built with have known vulnerabilities? See [how to set up the daily check and badge](app/api/badge/README.md).
 
 ## Tests
 
@@ -104,4 +120,4 @@ npm run typecheck
 npm run build
 ```
 
-[Implementation plan](docs/PLAN.md) · [Demo script](docs/DEMO.md) · [Project write-up](docs/WRITEUP.md) · [Phase 3 test inputs](examples/DIFFICULT-INPUTS.md)
+[Implementation plan](docs/PLAN.md) · [Accounts](docs/ACCOUNTS.md) · [Demo script](docs/DEMO.md) · [Project write-up](docs/WRITEUP.md) · [Phase 3 test inputs](examples/DIFFICULT-INPUTS.md)
