@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { CalendarClock, History, LogOut, MonitorSmartphone, Trash2 } from "lucide-react";
 import { MAX_WATCHED, type PlanSummary } from "../../src/accounts/types.ts";
 import { useAccount } from "../components/account/AccountProvider";
 import { Confirm } from "../components/account/Confirm";
-import { SignInButtons } from "../components/account/SignIn";
+import { SignIn } from "../components/account/SignIn";
+import { Avatar } from "../components/account/Avatar";
 import { Watch } from "../components/account/Watch";
 import { changePlan, deletePlan, listPlans, problemText, statusOf } from "../components/account/api.ts";
 import { unlinkDraft } from "../components/account/draft.ts";
@@ -27,11 +28,7 @@ export default function Plans() {
           </p>
         </>
       ) : !account.user ? (
-        <section>
-          <h1>My plans</h1>
-          <p>Sign in to save plans, have them checked every day and see what changed.</p>
-          <SignInButtons />
-        </section>
+        <SignedOut />
       ) : (
         <Mine />
       )}
@@ -39,8 +36,64 @@ export default function Plans() {
   );
 }
 
+function SignedOut() {
+  return (
+    <div className={s.welcome}>
+      <div className={s.intro}>
+        <h1>My plans</h1>
+        <p>Save a plan and FactLock keeps watching it for you.</p>
+        <ul className={s.points}>
+          <li>
+            <MonitorSmartphone /> Open your saved plans on any device
+          </li>
+          <li>
+            <CalendarClock /> Have them checked every day
+          </li>
+          <li>
+            <History /> See what changed and when
+          </li>
+        </ul>
+        <SignIn />
+      </div>
+      <section className={s.example} aria-labelledby="example">
+        <h3 id="example">Example history</h3>
+        <ol>
+          <li>
+            <small>Today · Daily check</small>
+            <p>
+              <span>$1 costs at most ₹86</span>
+              <Badge status="at_risk" />
+              <span className={s.arrow} aria-hidden="true">
+                →
+              </span>
+              <span className="visually-hidden">, now </span>
+              <Badge status="broken" />
+            </p>
+            <p>
+              <span>Pune gets at most 10 mm of rain over the next 3 days</span>
+              <Badge status="holds" />
+            </p>
+          </li>
+          <li>
+            <small>Yesterday · Daily check</small>
+            <p>
+              <span>$1 costs at most ₹86</span>
+              <Badge status="at_risk" />
+            </p>
+            <p>
+              <span>Pune gets at most 10 mm of rain over the next 3 days</span>
+              <Badge status="holds" />
+            </p>
+          </li>
+        </ol>
+      </section>
+    </div>
+  );
+}
+
 function Mine() {
-  const { expired, deleteAccount } = useAccount();
+  const { account, busy, signOut, expired, deleteAccount } = useAccount();
+  const name = (account?.enabled && account.user?.name) || "";
   const [plans, setPlans] = useState<PlanSummary[]>(),
     [error, setError] = useState(""),
     [problems, setProblems] = useState<Record<string, string>>({}),
@@ -119,9 +172,12 @@ function Mine() {
         <h1 ref={heading} tabIndex={-1}>
           My plans
         </h1>
-        <Link className="secondary" href="/build">
-          Plan builder
-        </Link>
+        {/* With nothing saved, the welcome below has this link. */}
+        {plans?.length !== 0 && (
+          <Link className="secondary" href="/build">
+            Plan builder
+          </Link>
+        )}
       </div>
       <p className="visually-hidden" role="status">
         {status}
@@ -136,9 +192,17 @@ function Mine() {
       ) : !plans ? (
         <p role="status">Loading your plans…</p>
       ) : !plans.length ? (
-        <p>
-          No saved plans yet. <Link href="/build">Build a plan</Link> and choose Save plan.
-        </p>
+        <div className={s.intro}>
+          <p>Nothing saved yet. Build a plan or start from the example, then choose Save plan.</p>
+          <div className="actions">
+            <Link className="cta" href="/build">
+              Build a plan
+            </Link>
+            <Link className="secondary" href="/build?example">
+              Start from the example
+            </Link>
+          </div>
+        </div>
       ) : (
         <>
           <p>Up to {MAX_WATCHED} plans can be checked every day.</p>
@@ -190,12 +254,21 @@ function Mine() {
       )}
       <section className={s.foot}>
         <h2>Account</h2>
+        <p className={s.who}>
+          <Avatar name={name} />
+          <span>Signed in as {name}</span>
+        </p>
+        <div className="actions">
+          <button className="secondary" disabled={busy} onClick={signOut}>
+            <LogOut /> Sign out
+          </button>
+          <button className={s.quietDanger} onClick={() => setAsk({})}>
+            Delete my account and plans
+          </button>
+        </div>
         <p>
           <Link href="/privacy">What an account stores</Link>
         </p>
-        <button className={"secondary " + s.danger} onClick={() => setAsk({})}>
-          Delete my account and plans
-        </button>
       </section>
       {ask && (
         <Confirm

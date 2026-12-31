@@ -11,12 +11,12 @@
 .save a,
 .save button,
 .tap,
-.signin a {
+.note a {
   min-height: 44px;
 }
 .page a,
 .save a,
-.signin a {
+.note a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -32,20 +32,175 @@
 .save:first-child {
   margin-top: 32px;
 }
+.save :global(.actions) {
+  align-items: baseline;
+  gap: 8px 16px;
+}
+/* Baselines line up only if the label, not the icon, sets the button's. */
+.save button {
+  align-items: baseline;
+}
+.save button svg {
+  align-self: center;
+}
+button.bare,
+button.bare:hover {
+  border-color: transparent;
+}
+.bare:hover:enabled {
+  background: var(--raised);
+}
+.done svg {
+  color: var(--holds);
+  margin-right: 6px;
+}
+.refused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
 .signin {
   display: grid;
-  justify-items: start;
-  gap: 4px;
-  margin-top: 16px;
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
 }
-.quiet {
+.signin > button {
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 12px;
+  gap: 10px;
+  white-space: normal;
+}
+/* The busy label must stay easy to read. */
+.signin > button:disabled {
+  opacity: 0.75;
+}
+.brandMark {
+  width: 20px;
+  height: 20px;
+}
+.note {
   font-size: 14px;
+}
+.note a {
+  color: var(--accent);
   text-decoration: underline;
 }
-.who {
+dialog.entry {
+  width: min(420px, 94vw);
+  text-align: center;
+}
+dialog.entry[open] {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+dialog.entry h2 {
+  padding: 0;
+  font-size: 32px;
+}
+dialog.entry p {
+  margin: 0;
+}
+.square {
+  min-width: 44px;
+  min-height: 44px;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+.avatar svg {
+  width: 16px;
+  height: 16px;
+}
+/* The name takes the menu's width, however long it is, and is cut off there. */
+p.person {
+  width: 0;
+  min-width: 100%;
+}
+.person > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.intro {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  align-content: start;
+}
+.welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+.points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.points li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.points svg {
+  color: var(--accent);
+}
+.example {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+}
+.example ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.example li {
+  display: grid;
+  gap: 8px;
+  padding-top: 20px;
+}
+.example li + li {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.example p {
+  color: var(--ink);
+}
+.example p > span:first-child {
+  display: block;
+}
+.example small {
+  font-size: 14px;
+}
+.arrow {
   color: var(--soft);
-  overflow-wrap: anywhere;
-  max-width: min(290px, 80vw);
+  padding: 0 8px;
+  font: 13px var(--mono);
+  vertical-align: middle;
+}
+.example :global(.badge) {
+  vertical-align: middle;
 }
 .list {
   list-style: none;
@@ -129,6 +284,24 @@
   justify-items: start;
   gap: 16px;
 }
+.foot h2 {
+  font: 550 19px/1.55 "Space Grotesk Variable", sans-serif;
+  letter-spacing: normal;
+}
+.foot .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.quietDanger {
+  color: var(--broken);
+}
+.quietDanger:hover {
+  color: var(--broken);
+  text-decoration: underline;
+}
 .text {
   max-width: 68ch;
   display: grid;
@@ -164,6 +337,12 @@
   }
   .watch input::after {
     display: none;
+  }
+}
+@media (min-width: 900px) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 64px;
   }
 }
 @media (max-width: 760px) {

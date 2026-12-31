@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Save } from "lucide-react";
+import { Check, Save } from "lucide-react";
 import { writePlanFile } from "../../../src/plan/file.ts";
 import type { Plan } from "../../../src/types.ts";
 import { useIsland } from "../Workspace";
 import { useAccount } from "./AccountProvider";
-import { SignInButtons } from "./SignIn";
 import { changePlan, createPlan, problemText, statusOf } from "./api.ts";
 import { unlinkDraft, type SavedLink } from "./draft.ts";
 import s from "./account.module.css";
@@ -24,12 +23,12 @@ export function SavePlan({
   link?: SavedLink;
   begin: () => (saved: SavedLink) => void;
 }) {
-  const { account, expired } = useAccount();
+  const { account, expired, openSignIn } = useAccount();
   const { notify } = useIsland();
-  const [offer, setOffer] = useState(false),
-    [movedOn, setMovedOn] = useState(""),
+  const [movedOn, setMovedOn] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [signedOut, setSignedOut] = useState(false),
     [done, setDone] = useState<{ id: string; text: string }>();
   const lock = useRef(false);
   const user = account?.enabled ? account.user : null;
@@ -47,6 +46,7 @@ export function SavePlan({
     lock.current = true;
     setBusy(true);
     setError("");
+    setSignedOut(false);
     try {
       const finish = begin();
       const summary = over
@@ -61,7 +61,7 @@ export function SavePlan({
     } catch (e) {
       if (statusOf(e) === 401) {
         expired();
-        setOffer(true);
+        setSignedOut(true);
         setError("You've been signed out. Sign in again to save.");
       } else if (over && statusOf(e) === 404) {
         unlinkDraft(over.id);
@@ -79,19 +79,19 @@ export function SavePlan({
     <div className={s.save}>
       <div className="actions">
         {!user ? (
-          <button className="secondary" aria-expanded={offer} onClick={() => setOffer(!offer)}>
+          <button className="secondary" aria-haspopup="dialog" onClick={() => openSignIn("draft")}>
             <Save /> Sign in to save
           </button>
         ) : saved ? (
-          <p>
-            Plan saved. <Link href={"/plans/" + encodeURIComponent(saved.id)}>View saved plan</Link>
+          <p className={s.done}>
+            <Check /> Plan saved. <Link href={"/plans/" + encodeURIComponent(saved.id)}>View saved plan</Link>
           </p>
         ) : target ? (
           <>
             <button className="secondary" disabled={busy} onClick={() => void save(target)}>
               <Save /> Save changes
             </button>
-            <button disabled={busy} onClick={() => void save()}>
+            <button className={"secondary " + s.bare} disabled={busy} onClick={() => void save()}>
               Save as new
             </button>
           </>
@@ -102,11 +102,17 @@ export function SavePlan({
         )}
         <small>A saved plan can be checked every day.</small>
       </div>
-      {!user && offer && <SignInButtons focus />}
       {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+        <div className={s.refused}>
+          <p role="alert" className="error">
+            {error}
+          </p>
+          {signedOut && !user && (
+            <button className="secondary" aria-haspopup="dialog" onClick={() => openSignIn("draft")}>
+              Sign in
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

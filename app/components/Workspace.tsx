@@ -3,9 +3,21 @@ import { createContext, useContext, useState, useEffect, useRef, type ReactNode 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { Sun, Moon, Menu, X, Volume2, VolumeX, RotateCcw } from "lucide-react";
+import {
+  Sun,
+  Moon,
+  Volume2,
+  VolumeX,
+  RotateCcw,
+  House,
+  PencilRuler,
+  ListChecks,
+  Upload,
+  Download,
+} from "lucide-react";
 import { AccountProvider } from "./account/AccountProvider";
-import { AccountLink, AccountMenu } from "./account/AccountNav";
+import { AccountLink, AccountMenu, BarSignIn, MenuButton, PrivacyItem } from "./account/AccountNav";
+import { SignInDialog } from "./account/SignIn";
 
 type Notice = { text: string; undo?: () => void };
 type Controls = { notify: (n: Notice | null) => void; setActivity: (a: ReactNode) => void };
@@ -70,7 +82,8 @@ export function Workspace({ children }: { children: ReactNode }) {
     [activity, setActivity] = useState<ReactNode>(null);
   const { sound, setSound } = useSoundEffects();
   const nav = useRef<HTMLElement>(null),
-    noticeBox = useRef<HTMLSpanElement>(null);
+    noticeBox = useRef<HTMLSpanElement>(null),
+    menuButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!icon || !activity) return;
@@ -197,7 +210,7 @@ export function Workspace({ children }: { children: ReactNode }) {
               <motion.div layout="position" className="bar">
                 <Link href="/" className="brand" aria-label="FactLock home">
                   {compact || activity ? <img src="/pip.svg" width="36" alt="Pip" /> : <Mark />}
-                  {!compact && !activity && "FactLock"}
+                  {!compact && !activity && <span className="wordmark">FactLock</span>}
                 </Link>
                 {!open && notice ? (
                   <span ref={noticeBox} role="status" className="notice">
@@ -227,6 +240,7 @@ export function Workspace({ children }: { children: ReactNode }) {
                     </div>
                   )
                 )}
+                {!compact && (open || (!notice && !activity)) && <BarSignIn />}
                 <button
                   onClick={theme}
                   className="dial"
@@ -234,13 +248,7 @@ export function Workspace({ children }: { children: ReactNode }) {
                 >
                   {light ? <Moon /> : <Sun />}
                 </button>
-                <button
-                  aria-expanded={open}
-                  aria-label={open ? "Close menu" : "Open menu"}
-                  onClick={() => setOpen(!open)}
-                >
-                  {open ? <X /> : <Menu />}
-                </button>
+                <MenuButton ref={menuButton} open={open} toggle={() => setOpen(!open)} />
               </motion.div>
               <AnimatePresence>
                 {open && (
@@ -253,10 +261,21 @@ export function Workspace({ children }: { children: ReactNode }) {
                       if ((e.target as Element).closest("a")) setOpen(false);
                     }}
                   >
-                    <Link href="/">Home</Link>
-                    <Link href="/build">Plan builder</Link>
-                    <Link href="/results">Verification results</Link>
-                    <AccountMenu />
+                    <AccountMenu
+                      leave={() => {
+                        menuButton.current?.focus();
+                        setOpen(false);
+                      }}
+                    />
+                    <Link href="/">
+                      <House /> Home
+                    </Link>
+                    <Link href="/build">
+                      <PencilRuler /> Plan builder
+                    </Link>
+                    <Link href="/results">
+                      <ListChecks /> Verification results
+                    </Link>
                     {path === "/build" &&
                       ["import", "export"].map((action) => (
                         <button
@@ -266,18 +285,21 @@ export function Workspace({ children }: { children: ReactNode }) {
                             document.getElementById(action)?.click();
                           }}
                         >
+                          {action === "import" ? <Upload /> : <Download />}
                           {action === "import" ? "Import plan" : "Download plan"}
                         </button>
                       ))}
                     <button onClick={() => setSound(!sound)}>
                       {sound ? <Volume2 /> : <VolumeX />} Sound {sound ? "on" : "off"}
                     </button>
+                    <PrivacyItem />
                   </motion.div>
                 )}
               </AnimatePresence>
             </motion.nav>
           </div>
           <main key={path}>{children}</main>
+          <SignInDialog />
         </AccountProvider>
       </Context.Provider>
     </MotionConfig>

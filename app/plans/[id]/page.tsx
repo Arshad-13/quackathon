@@ -6,7 +6,7 @@ import { ArrowLeft, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import type { PlanDetail } from "../../../src/accounts/types.ts";
 import { useAccount } from "../../components/account/AccountProvider";
 import { Confirm } from "../../components/account/Confirm";
-import { SignInButtons } from "../../components/account/SignIn";
+import { SignIn } from "../../components/account/SignIn";
 import { Watch } from "../../components/account/Watch";
 import {
   changePlan,
@@ -40,10 +40,10 @@ export default function SavedPlanPage() {
         ) : !account.enabled ? (
           <p>Accounts aren&apos;t available.</p>
         ) : !account.user ? (
-          <section>
+          <section className={s.intro}>
             <h1>Saved plan</h1>
             <p>Sign in to see this plan.</p>
-            <SignInButtons />
+            <SignIn />
           </section>
         ) : (
           <Detail key={id} id={id} />
