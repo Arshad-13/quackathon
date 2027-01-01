@@ -171,6 +171,11 @@ export default function Builder() {
       if (lost) setError("Could not restore the saved draft, so the example did not replace it.");
       else replace(samplePlan, initial);
       history.replaceState(history.state, "", "/build");
+    } else if (query.has("new")) {
+      // Asks like the "New plan" button: the link alone can't tell whether the draft has unsaved changes.
+      if (lost) setError("Could not restore the saved draft, so a new plan did not replace it.");
+      else replace(fresh, initial);
+      history.replaceState(history.state, "", "/build");
     } else if (query.has("check")) {
       const item = samplePlan.assumptions[Number(query.get("check"))];
       if (item && initial.assumptions.length < 10)
@@ -352,6 +357,7 @@ export default function Builder() {
         <SavePlan
           plan={savable}
           link={link}
+          startNew={() => take(fresh)}
           begin={() => {
             const finish = session.begin();
             return (to) => {

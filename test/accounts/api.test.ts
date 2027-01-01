@@ -386,7 +386,7 @@ test("only owners can configure, replace, pause, test or remove a personal Disco
   assert.equal((await action("PATCH", cookie, { ...set, webhookUrl: "https://example.test/api/webhooks/123/secret" })).status, 400);
   assert.equal((await action("PATCH", cookie, { enabled: true })).status, 409);
   assert.deepEqual(await json(await action("PATCH", cookie, set)),
-    { available: true, configured: true, enabled: true, ready: true });
+    { available: true, configured: true, enabled: true, ready: true, service: "discord" });
   const saved = await store.readDiscord(test_.db, userId, id);
   assert.match(saved?.webhook ?? "", /^v1\./);
   assert.doesNotMatch(saved?.webhook ?? "", /original-token|discord\.com/);
@@ -402,7 +402,7 @@ test("only owners can configure, replace, pause, test or remove a personal Disco
   assert.doesNotMatch(await failure.text(), /replacement-token/);
   assert.equal(sent[1].url, hook("replacement") + "?wait=true");
   assert.deepEqual(await json(await action("DELETE", cookie)),
-    { available: true, configured: false, enabled: false, ready: false });
+    { available: true, configured: false, enabled: false, ready: false, service: null });
   assert.deepEqual(await store.readDiscord(test_.db, userId, id), { enabled: false, webhook: null });
   assert.equal((await action("POST", cookie)).status, 409);
 });
@@ -461,6 +461,84 @@ test("daily jobs isolate personal destinations and reserve one send, with a team
   assert.deepEqual(active.sort(), [`One: ${hook("one")}?wait=true`, `Two: ${hook("two")}?wait=true`]);
   assert.deepEqual(team, ["Team"]);
   assert.equal((await test_.db.query("select * from plan_check where discord_attempted_at is not null")).rows.length, 3);
+});
+
+const slackHook = "https://hooks.slack.com/services/T0123ABC/B0456DEF/slackSecretToken123";
+
+test("a Slack webhook is saved, tested and removed by its owner only, without showing its address", async () => {
+  const { cookie } = await user("owner");
+  const other = (await user("other")).cookie;
+  const sent: { url: string; body: any }[] = [];
+  let status = 200;
+  const handlers = createAccountHandlers({
+    services: () => test_.services, check: async () => assert.fail(),
+    env: { ...env, FACTLOCK_DISCORD_ENCRYPTION_KEY: key },
+    discordFetch: async (url, init) => {
+      sent.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return new Response("ok", { status });
+    },
+  });
+  const id = await save(api(), cookie);
+  const path = `/api/plans/${id}/discord`;
+  const set = { enabled: true, webhookUrl: slackHook };
+  const action = async (method: string, who: string, body?: unknown) => {
+    const response = await handlers.discord(request(method, path, who, body), id);
+    const text = await response.text();
+    assert.doesNotMatch(text, /slackSecretToken123|T0123ABC|hooks\.slack\.com|v1\./);
+    return { status: response.status, body: JSON.parse(text) };
+  };
+  const ready = { available: true, configured: true, enabled: true, ready: true, service: "slack" };
+  assert.deepEqual((await action("PATCH", cookie, set)).body, ready);
+  assert.deepEqual((await action("GET", cookie)).body, ready);
+  for (const method of ["GET", "PATCH", "POST", "DELETE"])
+    assert.equal((await action(method, other, method === "PATCH" ? set : undefined)).status, 404);
+  assert.equal(sent.length, 0);
+  assert.equal((await action("POST", cookie)).status, 200);
+  assert.equal(sent[0].url, slackHook);
+  assert.equal(sent[0].body.blocks[0].text.text, "[TEST] Slack connection");
+  status = 404;
+  const failure = await action("POST", cookie);
+  assert.equal(failure.status, 502);
+  assert.equal(failure.body.error, "Slack did not confirm delivery. Check the webhook in your channel.");
+  assert.deepEqual((await action("DELETE", cookie)).body,
+    { available: true, configured: false, enabled: false, ready: false, service: null });
+});
+
+test("the daily job sends one Slack message for a change and none without one", async () => {
+  const credentials = discordCredentials(key)!;
+  const { id: owner, cookie } = await user("slack");
+  const handlers = api();
+  const id = await save(handlers, cookie, named("Slack plan"));
+  await patch(handlers, cookie, id, { watched: true });
+  await store.writeDiscord(test_.db, owner, id, true, credentials.seal(new URL(slackHook), owner, id));
+  const sent: { url: string; body: any }[] = [];
+  let broken = false;
+  const job = createCronHandler({
+    secret: () => "s", services: () => test_.services,
+    run: async (input) => {
+      const value = report(input);
+      if (broken) value.results[0].status = "broken";
+      return value;
+    },
+    personalDiscord: { credentials, send: async (url, init) => {
+      sent.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return new Response("ok");
+    } },
+  });
+  const nextDay = () => test_.db.query("update saved_plan set claimed_at = now() - interval '1 day'");
+  await daily(job);
+  await nextDay();
+  await daily(job);
+  assert.equal(sent.length, 0);
+  await nextDay();
+  broken = true;
+  await daily(job);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, slackHook);
+  assert.equal(sent[0].body.blocks[0].text.text, "Slack plan");
+  await nextDay();
+  await daily(job);
+  assert.equal(sent.length, 1);
 });
 
 test("daily Discord delivery is allowlisted, follows stored history, and leaves failures in history", async (t) => {

@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarClock, History, LogOut, MonitorSmartphone, Trash2 } from "lucide-react";
-import { MAX_WATCHED, type PlanSummary } from "../../src/accounts/types.ts";
+import { CalendarClock, History, LogOut, MonitorSmartphone, Plus, Trash2 } from "lucide-react";
+import { MAX_PLANS, MAX_WATCHED, type PlanSummary } from "../../src/accounts/types.ts";
 import { useAccount } from "../components/account/AccountProvider";
 import { Confirm } from "../components/account/Confirm";
 import { SignIn } from "../components/account/SignIn";
@@ -173,10 +173,17 @@ function Mine() {
           My plans
         </h1>
         {/* With nothing saved, the welcome below has this link. */}
-        {plans?.length !== 0 && (
+        {!plans ? (
           <Link className="secondary" href="/build">
             Plan builder
           </Link>
+        ) : (
+          plans.length > 0 &&
+          plans.length < MAX_PLANS && (
+            <Link className="secondary" href="/build?new">
+              <Plus /> New plan
+            </Link>
+          )
         )}
       </div>
       <p className="visually-hidden" role="status">
@@ -205,7 +212,14 @@ function Mine() {
         </div>
       ) : (
         <>
-          <p>Up to {MAX_WATCHED} plans can be checked every day.</p>
+          <p>
+            {plans.length} of {MAX_PLANS} plans saved. Up to {MAX_WATCHED} can be checked every day.
+          </p>
+          {plans.length >= MAX_PLANS && (
+            <p>
+              You&apos;ve saved {MAX_PLANS} plans, the most an account can hold. Delete one to save another.
+            </p>
+          )}
           <ul className={s.list}>
             {plans.map((plan) => (
               <li key={plan.id}>

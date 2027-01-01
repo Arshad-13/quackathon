@@ -11,7 +11,7 @@ Target length **2 minutes 45 seconds**. Use the developer example to show a brok
 - Start with an empty builder, or be ready to choose **Replace draft** after importing.
 - Sign in before recording. Save the developer example, open it from **My plans**, choose **Check now** and turn on **Check every day**. Do this the day before if you can, so the history also has a daily check.
 - Your GitHub name shows in the menu and on **My plans**.
-- Keep keys, Discord webhook addresses, the GitHub sign-in page and provider connection screens out of the recording.
+- Keep keys, Discord and Slack webhook addresses, the GitHub sign-in page and provider connection screens out of the recording.
 
 | Time | Show | Say |
 | --- | --- | --- |

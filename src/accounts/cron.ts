@@ -2,8 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { validatePlan } from "../plan/validate.ts";
 import type { Plan, PlanReport } from "../types.ts";
 import { answer, OFF, refuse, safely } from "./http.ts";
-import { discordSummary, discordWebhook, type discordNotifications } from "./discord.ts";
+import { discordSummary, type discordNotifications } from "./discord.ts";
 import type { discordCredentials } from "./discord-credentials.ts";
+import { webhookSender } from "./slack.ts";
 import type { Services } from "./services.ts";
 import * as store from "./store.ts";
 
@@ -77,7 +78,7 @@ export function createCronHandler(options: Options) {
                 const settings = await store.readDiscord(db, claim.userId, claim.id);
                 if (!settings) continue;
                 const deliver = settings.enabled === true
-                  ? discordWebhook(personalDiscord?.credentials?.open(settings.webhook, claim.userId, claim.id),
+                  ? webhookSender(personalDiscord?.credentials?.open(settings.webhook, claim.userId, claim.id),
                     personalDiscord?.send)
                   : settings.enabled === null && settings.webhook === null ? fallback?.deliver : undefined;
                 if (!deliver) continue;

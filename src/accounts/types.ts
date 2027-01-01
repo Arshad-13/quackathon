@@ -62,6 +62,8 @@ export type DiscordSettings = {
   configured: boolean;
   enabled: boolean;
   ready: boolean;
+  /** Where the saved webhook posts. Null when nothing usable is saved. */
+  service: "discord" | "slack" | null;
 };
 // DELETE /api/plans/[id] answers 204.
 // POST /api/plans/[id]/check answers with the new HistoryEntry.

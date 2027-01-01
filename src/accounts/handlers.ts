@@ -3,8 +3,9 @@ import { rateLimit } from "../server/check-limits.ts";
 import { acceptsJson, readJson, requestPolicy, RequestProblem } from "../server/check-request.ts";
 import type { Plan } from "../types.ts";
 import { answer, FAILED, OFF, privateHeaders, refuse, safely } from "./http.ts";
-import { discordConnectionTest, discordUrl, discordWebhook } from "./discord.ts";
+import { discordConnectionTest } from "./discord.ts";
 import { describeDiscord, discordCredentials } from "./discord-credentials.ts";
+import { slackUrl, webhookSender, webhookUrl as parseWebhook } from "./slack.ts";
 import type { Services } from "./services.ts";
 import * as store from "./store.ts";
 import { MAX_PLANS, MAX_WATCHED, type Account, type PlanChange, type PlanList } from "./types.ts";
@@ -116,24 +117,26 @@ export function createAccountHandlers({ services, check, env = process.env, disc
           const removed = await store.writeDiscord(db, userId, id, false, null);
           return removed ? describe(removed) : refuse(404, NOT_FOUND);
         }
-        if (!credentials) return refuse(503, "Personal Discord alerts are unavailable on this site");
+        if (!credentials) return refuse(503, "Personal alerts are unavailable on this site");
         if (request.method === "POST") {
-          const deliver = discordWebhook(credentials.open(stored.webhook, userId, id), discordFetch);
+          const url = credentials.open(stored.webhook, userId, id);
+          const deliver = webhookSender(url, discordFetch);
           if (!deliver) return refuse(409, "Save a working webhook before sending a test");
           const retry = admitDiscordTest(userId);
-          if (retry) return refuse(429, "Too many Discord tests. Try again shortly.", { "Retry-After": String(retry) });
-          return await deliver(discordConnectionTest()) ? answer({ sent: true })
-            : refuse(502, "Discord did not confirm delivery. Check the webhook in your Discord channel.");
+          if (retry) return refuse(429, "Too many test messages. Try again shortly.", { "Retry-After": String(retry) });
+          const service = slackUrl(url) ? "Slack" : "Discord";
+          return await deliver(discordConnectionTest(service)) ? answer({ sent: true })
+            : refuse(502, `${service} did not confirm delivery. Check the webhook in your channel.`);
         }
         const { enabled, webhookUrl } = await readBody(request);
-        if (typeof enabled !== "boolean") return refuse(400, "Choose whether Discord alerts are enabled");
-        const destination = typeof webhookUrl === "string" ? discordUrl(webhookUrl) : undefined;
-        if (webhookUrl !== undefined && !destination) return refuse(400, "Enter a Discord incoming webhook URL");
+        if (typeof enabled !== "boolean") return refuse(400, "Choose whether alerts are enabled");
+        const destination = typeof webhookUrl === "string" ? parseWebhook(webhookUrl) : undefined;
+        if (webhookUrl !== undefined && !destination) return refuse(400, "Enter a Discord or Slack incoming webhook URL");
         if (enabled && !destination && !credentials.open(stored.webhook, userId, id))
           return refuse(409, "Save a working webhook before enabling alerts");
         const encrypted = destination && credentials.seal(destination, userId, id);
         const updated = await store.writeDiscord(db, userId, id, enabled, encrypted);
-        return updated ? describe(updated) : refuse(409, "Discord settings changed. Reload the plan and try again.");
+        return updated ? describe(updated) : refuse(409, "Alert settings changed. Reload the plan and try again.");
       }),
 
     check: (request: Request, id: string) =>

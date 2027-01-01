@@ -48,15 +48,17 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
 
   if (!settings || (!settings.available && !settings.configured)) return null;
 
+  const service = settings.service === "slack" ? "Slack" : "Discord";
   const status = settings.configured
     ? !settings.ready ? "Saved webhook unavailable. Replace it to resume delivery."
-      : !settings.enabled ? "Webhook saved · alerts paused"
-      : watched ? "Webhook saved · daily alerts enabled" : "Webhook saved · turn on daily checks to receive alerts"
-    : "No personal webhook configured";
+      : !settings.enabled ? `${service} webhook saved · alerts paused`
+      : watched ? `${service} webhook saved · daily alerts enabled`
+      : `${service} webhook saved · turn on daily checks to receive alerts`
+    : "No webhook saved yet";
 
   return (
     <details className={s.discordSettings}>
-      <summary>Discord alerts</summary>
+      <summary>Discord or Slack alerts</summary>
       <p>{status}</p>
       {settings.available && (
         <form onSubmit={(event) => {
@@ -65,14 +67,16 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
             const next = await changeDiscord(id, enabled, webhook.trim() || undefined);
             return () => {
               update(next);
-              setFeedback({ message: "Discord settings saved." });
+              setFeedback({ message: "Alert settings saved." });
             };
           });
         }}>
-          <p>In Discord, open the channel&apos;s Integrations settings, create an incoming webhook, and paste its URL here.</p>
+          <p>Discord: open the channel&apos;s settings, then Integrations, then Webhooks, and copy a webhook&apos;s URL.</p>
+          <p>Slack: create an app with Incoming Webhooks turned on, add it to a channel, and copy its webhook URL.</p>
+          <p>Each plan sends to one channel. Anyone with this URL can post there, so keep it private.</p>
           <fieldset disabled={busy}>
             <label>
-              Discord webhook URL
+              Discord or Slack webhook URL
               <input type="password" autoComplete="new-password" spellCheck={false} maxLength={512}
                 className={s.discordInput} value={webhook} onChange={(event) => setWebhook(event.target.value)}
                 placeholder={settings.configured ? "Enter a new URL to replace the saved webhook" : "Paste webhook URL"} />
@@ -82,10 +86,10 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
               <span>Send alerts when a daily check finds changes</span>
             </label>
             <div className="actions">
-              <button className="secondary" disabled={!changed}>Save Discord settings</button>
+              <button className="secondary" disabled={!changed}>Save alert settings</button>
               <button type="button" disabled={!settings.ready || !!webhook.trim()} onClick={() => void perform(async () => {
                 await testDiscord(id);
-                return () => setFeedback({ message: "Discord accepted the test notification." });
+                return () => setFeedback({ message: `${service} accepted the test message.` });
               })}>Send test message</button>
             </div>
           </fieldset>
@@ -98,7 +102,7 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
           setFeedback({ message: "Webhook removed and alerts disabled." });
         };
       })}>Remove webhook</button>}
-      {busy && <p role="status">Working on Discord settings…</p>}
+      {busy && <p role="status">Working on alert settings…</p>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "error" : undefined}>
         {feedback.message}
       </p>}

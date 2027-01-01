@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Check, Save } from "lucide-react";
+import { Check, Plus, Save } from "lucide-react";
 import { writePlanFile } from "../../../src/plan/file.ts";
 import type { Plan } from "../../../src/types.ts";
 import { useIsland } from "../Workspace";
@@ -12,16 +12,19 @@ import s from "./account.module.css";
 
 /**
  * `link` is the saved plan that this very content was opened from, if any. `begin` is called before saving,
- * and the function it returns is told where the plan ended up. Nothing is shown while accounts are off.
+ * and the function it returns is told where the plan ended up. `startNew` empties the builder, and is only
+ * offered (by the builder) while what it holds is saved. Nothing is shown while accounts are off.
  */
 export function SavePlan({
   plan,
   link,
   begin,
+  startNew,
 }: {
   plan: Plan;
   link?: SavedLink;
   begin: () => (saved: SavedLink) => void;
+  startNew?: () => void;
 }) {
   const { account, expired, openSignIn } = useAccount();
   const { notify } = useIsland();
@@ -83,9 +86,17 @@ export function SavePlan({
             <Save /> Sign in to save
           </button>
         ) : saved ? (
-          <p className={s.done}>
-            <Check /> Plan saved. <Link href={"/plans/" + encodeURIComponent(saved.id)}>View saved plan</Link>
-          </p>
+          <>
+            <p className={s.done}>
+              <Check /> Plan saved.{" "}
+              <Link href={"/plans/" + encodeURIComponent(saved.id)}>View saved plan</Link>
+            </p>
+            {startNew && (
+              <button className="secondary" onClick={startNew}>
+                <Plus /> Start a new plan
+              </button>
+            )}
+          </>
         ) : target ? (
           <>
             <button className="secondary" disabled={busy} onClick={() => void save(target)}>
@@ -100,7 +111,11 @@ export function SavePlan({
             <Save /> {link ? "Save as new" : "Save plan"}
           </button>
         )}
-        <small>A saved plan can be checked every day.</small>
+        <small>
+          {user && !saved && target
+            ? "“Save changes” updates your saved plan. “Save as new” keeps both."
+            : "A saved plan can be checked every day."}
+        </small>
       </div>
       {error && (
         <div className={s.refused}>

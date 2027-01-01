@@ -35,7 +35,7 @@ The checks run live through Produck, so the server needs your own key. Get one a
 
 Accounts are optional. Without a database and a sign-in app, the site runs without them. To set them up, see [Accounts](docs/ACCOUNTS.md).
 
-Two more features are optional and stay hidden until they are set up: turning a written plan into suggested checks, which needs an AI service ([setup](docs/NATURAL_LANGUAGE_PARSING.md)), and Discord alerts ([setup](docs/ACCOUNTS.md#discord-change-notifications)).
+Two more features are optional and stay hidden until they are set up: turning a written plan into suggested checks, which needs an AI service ([setup](docs/NATURAL_LANGUAGE_PARSING.md)), and Discord or Slack alerts ([setup](docs/ACCOUNTS.md#discord-and-slack-alerts)).
 
 | Page | What it does |
 | --- | --- |
@@ -102,7 +102,7 @@ Sign in with GitHub on the [live site](https://factlock.vercel.app/plans). The f
 - **Save** up to 10 plans and open them on any device.
 - **Check every day** rechecks up to 3 of them once a day, through Produck like any other check.
 - **History** shows what changed between checks, such as an assumption going from Holds to Broken. A check that failed or didn't finish is shown as that, never as a result.
-- **Discord alerts** send a message to your own channel when a daily check finds a change, such as Holds to Broken. Add a webhook under **Discord alerts** on a saved plan.
+- **Discord or Slack alerts** send a message to your own channel when a daily check finds a change, such as Holds to Broken. Add a webhook under **Discord or Slack alerts** on a saved plan. Each plan sends to one channel.
 - **Delete** one plan, or your account with everything in it.
 
 Each change is sent at most once and isn't retried, so the plan's history is the complete record. The [privacy page](https://factlock.vercel.app/privacy) lists what an account stores.

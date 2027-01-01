@@ -151,7 +151,8 @@ export async function deletePlan(id: string, send = fetch): Promise<void> {
 
 function isDiscordSettings(value: unknown): value is DiscordSettings {
   return isObject(value) && typeof value.available === "boolean" && typeof value.configured === "boolean"
-    && typeof value.enabled === "boolean" && typeof value.ready === "boolean";
+    && typeof value.enabled === "boolean" && typeof value.ready === "boolean"
+    && (value.service === null || value.service === "discord" || value.service === "slack");
 }
 
 export const getDiscord = (id: string, send = fetch) =>
