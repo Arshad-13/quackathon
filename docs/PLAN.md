@@ -311,8 +311,15 @@ Then, together:
 
 ### Only if time allows (after Phase 2, and only if Phase 3 is on track)
 
-- AI that reads a pasted plan and suggests assumptions. Needs an AI key.
 - Alerts by Discord or email. Needs those services connected in Produck.
+
+#### Natural-language plan parsing
+
+- Accept pasted prose in the builder and extract suggestions for the six existing checks, plan parts, and their dependencies.
+- Ask for clarification when the text is ambiguous or a condition cannot be represented. Compute budget-derived exchange-rate limits in application code.
+- Validate suggestions with the shared plan and checker rules. Let users edit or remove them before loading the draft into the builder.
+- Discover Produck inference options first. If no free route can be verified, use an explicitly configured server-side inference provider. Existing verification still runs through Produck.
+- Verify the flow with provider fixtures, the builder, and the execution engine.
 
 ## 5. Who is doing what
 
