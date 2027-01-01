@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import type { Assumption, Plan } from "../../../src/types.ts";
@@ -66,7 +66,7 @@ export function ParsePlan({ accept }: { accept: (plan: Plan) => void }) {
   return (
     <>
       <h2>Start with a written plan</h2>
-      <form onSubmit={(event) => { event.preventDefault(); void extract(); }}>
+      <form className={s.written} onSubmit={(event) => { event.preventDefault(); void extract(); }}>
         <label htmlFor="written-plan">Describe your plan and what needs to be true.</label>
         <textarea id="written-plan" className={s.prose} rows={6} maxLength={4000} required disabled={busy}
           value={text} onChange={(event) => {
@@ -76,7 +76,7 @@ export function ParsePlan({ accept }: { accept: (plan: Plan) => void }) {
             setError("");
           }}
           placeholder="We’re visiting Pune. Rainfall can be at most 10 mm over three days." />
-        <p>Your text is sent to the configured AI provider for suggestions.</p>
+        <p>Your text is sent to an AI service, which suggests the checks. Please don&apos;t paste anything confidential.</p>
         <button className="secondary" disabled={busy || !text.trim()}>
           {busy ? "Extracting…" : preview ? "Extract again" : "Extract assumptions"}
         </button>
@@ -84,7 +84,7 @@ export function ParsePlan({ accept }: { accept: (plan: Plan) => void }) {
       {busy && <p role="status">Looking for assumptions and connections…</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!!preview?.questions.length && (
-        <section aria-label="Clarifications">
+        <section className={s.questions} aria-label="Clarifications">
           <h3>Needs clarification</h3>
           <p>Update the text and extract again, or use the suggestions that are ready.</p>
           <ul>{preview.questions.map((question) => <li key={question}>{question}</li>)}</ul>
@@ -107,7 +107,7 @@ export function ParsePlan({ accept }: { accept: (plan: Plan) => void }) {
               <p>{checkers[a.type].fields.map((field) => field.label + " · " + a.input[field.name]).join(" / ")}</p>
               <p>{checkers[a.type].limit.kind === "number"
                 ? `${a.limit.op === "<=" ? "At most" : "At least"} ${a.limit.value}${limitUnit(a)}`
-                : `Condition value · ${String(a.limit.value)}`}</p>
+                : checkers[a.type].limit.label}</p>
               <div className="actions">
                 <button type="button" aria-label={`Edit ${a.statement}`}
                   onClick={() => setEditing(editing === a.id ? "" : a.id)}>Edit</button>

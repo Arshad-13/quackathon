@@ -33,7 +33,15 @@ function budgetLimit(budget: unknown, input: unknown, source: string) {
       costCurrency.toUpperCase() !== input.base.toUpperCase() ||
       capCurrency.toUpperCase() !== input.quote.toUpperCase()) return;
   const from = amount(cost), to = amount(cap);
-  if (from && to) return { op: "<=", value: to / from };
+  if (from && to) return { op: "<=", value: roundedDown(to, from) };
+}
+
+// Six significant digits, never above the true ratio. Whole-number division avoids float noise.
+function roundedDown(top: number, bottom: number): number {
+  let n = BigInt(top), d = BigInt(bottom), places = 0;
+  for (; n < d * 100_000n; places++) n *= 10n;
+  for (; n >= d * 1_000_000n; places--) d *= 10n;
+  return Number(`${n / d}e${-places}`);
 }
 
 function strictComparison(source: string) {

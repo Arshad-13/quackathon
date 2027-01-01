@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { discordNotifications, discordSummary, discordWebhook } from "../../src/accounts/discord.ts";
 import { discordCredentials } from "../../src/accounts/discord-credentials.ts";

@@ -1,9 +1,9 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runPlan } from "../../src/engine/index.ts";
 import type { RunOptions } from "../../src/engine/run.ts";
 import { readExtraction } from "../../src/parsing/extraction.ts";
-import { createParseHandler } from "../../src/parsing/handler.ts";
+import { createParseHandler, parseStatus } from "../../src/parsing/handler.ts";
 import { configuredInference } from "../../src/parsing/inference.ts";
 import { findAffected } from "../../src/plan/ripple.ts";
 import { loadSample } from "../../src/samples/load.ts";
@@ -48,7 +48,7 @@ test("validates all six types extracted from the same paragraph and keeps depend
   const { plan, questions } = readExtraction(extraction(items, finish), prose);
   assert.ok(plan);
   assert.deepEqual(plan.assumptions.map(({ type }) => type), items.map(({ type }) => type));
-  assert.deepEqual(plan.assumptions[0].limit, { op: "<=", value: 140000 / 1500 });
+  assert.deepEqual(plan.assumptions[0].limit, { op: "<=", value: 93.3333 });
   assert.deepEqual(plan.parts, finish);
   assert.deepEqual(questions, []);
 });
@@ -58,7 +58,7 @@ test("computes budget limits from Indian and international grouping and decimal 
     const source = `The equipment costs USD 1,500.25 against a maximum of INR ${raw}.`;
     const item = { ...equipment, source, budget: { ...equipment.budget, cap: raw, cost: "1,500.25" } };
     assert.deepEqual(readExtraction(extraction([item]), source).plan?.assumptions[0].limit,
-      { op: "<=", value: 14000050 / 150025 });
+      { op: "<=", value: 93.3181 });
   }
   for (const raw of ["14,00,00", "0", "140000.555", "9,999,999,999,999,999"]) {
     const source = `USD 1,500 costs at most INR ${raw}.`;
@@ -68,6 +68,29 @@ test("computes budget limits from Indian and international grouping and decimal 
   }
   assert.equal(readExtraction(extraction([{ ...equipment, budget: { ...equipment.budget, cap: "150,000" } }]),
     budgetSource).plan, null);
+});
+
+test("rounds budget limits down to six significant digits without loosening the budget", () => {
+  for (const [cost, limit, expected] of [
+    ["1,500", "140,000", 93.3333], ["1,500", "135,000", 90], ["3", "100", 33.3333],
+    ["150", "1", 0.00666666], ["100", "9333", 93.33], ["0.07", "0.49", 7], ["3", "10,000,000", 3333330],
+  ] as const) {
+    const source = `It costs USD ${cost} with a maximum of INR ${limit}.`;
+    const item = { ...equipment, source, budget: { ...equipment.budget, cost, cap: limit } };
+    const value = readExtraction(extraction([item]), source).plan?.assumptions[0].limit.value;
+    assert.equal(value, expected);
+    // Compared in whole cents, because 0.49 / 0.07 is just under 7 in floating point.
+    const cents = (amount: string) => Math.round(Number(amount.replaceAll(",", "")) * 100);
+    assert.ok(Number(value) * cents(cost) <= cents(limit));
+  }
+});
+
+test("tells the page only whether extraction is configured", async () => {
+  for (const [infer, enabled] of [[undefined, false], [async () => ({}), true]] as const) {
+    const response = parseStatus(infer);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { enabled });
+  }
 });
 
 test("keeps clarification questions and omits incomplete, strict, and unsupported conditions", () => {

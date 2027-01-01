@@ -1,4 +1,4 @@
-﻿import { discordSummary, discordWebhook } from "../src/accounts/discord.ts";
+import { discordSummary, discordWebhook } from "../src/accounts/discord.ts";
 import { sampleReport } from "../src/samples/report.ts";
 import type { PlanReport } from "../src/types.ts";
 

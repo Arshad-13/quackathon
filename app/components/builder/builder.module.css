@@ -212,6 +212,14 @@
   resize: vertical;
 }
 
+.written {
+  margin-top: 16px;
+}
+
+.questions {
+  margin-top: 24px;
+}
+
 .suggestion {
   margin-block: 12px;
   padding: 12px;

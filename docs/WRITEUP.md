@@ -4,13 +4,17 @@ Plans often depend on facts checked only once. A release may assume a pinned pac
 
 FactLock puts assumptions and their dependencies in a small JSON plan. Users choose what to check and what result they can accept. Each completed check records evidence, a source, and a timestamp. A broken assumption highlights every plan part that depends on it, including indirect dependencies. An unavailable or inconclusive answer remains unchecked.
 
-Anyone can check a plan on the website without an account. Signing in with GitHub lets people save plans, have them checked every day and see what changed since the last check.
+Anyone can check a plan on the website without an account. Signing in with GitHub lets people save plans, have them checked every day and see what changed since the last check. They can also get a Discord message when a daily check finds a change.
+
+People can also paste a plan in plain words. An AI service suggests the checks and connections, and the user reviews them before anything is checked. The AI never decides a verdict.
 
 ## How we built it
 
 FactLock's checkers describe what they need in terms like “latest exchange rate between two currencies.” The engine uses Produck to search for eligible routes and execute requests. Checkers validate the returned evidence, and the engine applies the limit and records the trace. The trace gives viewers a way to see where the evidence came from and whether the engine retried a request or used a backup route.
 
 Saved plans live in a Postgres database. Only the server records checks, from its own live runs, so a browser can't submit a result. Editing a plan means its last check no longer counts as current, and a daily check that failed or didn't finish is reported as that.
+
+The AI's suggestions are checked before they are shown. Each one must quote the text it came from, name a supported check and pass the same validation as a plan built by hand. Budget limits are calculated in code from the two amounts. Strict or unclear limits become questions, not guesses.
 
 The app and CLI share the plan format and public engine interface. A GitHub workflow can recheck a plan kept in a repository and publish a small report for a GitHub-backed badge. The fixture suite covers provider responses and failure cases. The shipped example plans document captured expectations separately from live outcomes. In one live run on 31 December 2026, the six-check sample plan took 26 Produck steps.
 
@@ -23,4 +27,4 @@ The app and CLI share the plan format and public engine interface. A GitHub work
 
 Tracking the assumptions behind a decision is not our invention. Our difference is that FactLock checks them automatically against live public sources through Produck.
 
-FactLock covers six specific kinds of assumptions. Results reflect available provider data and the time of the check. A missing registry record, unavailable route, or incomplete forecast can leave a check unresolved. FactLock doesn't send alerts yet, so changes to a saved plan appear in its history. The report gives the user evidence to review before acting.
+FactLock covers six specific kinds of assumptions. Results reflect available provider data and the time of the check. A missing registry record, unavailable route, or incomplete forecast can leave a check unresolved. A Discord alert is sent at most once and isn't retried, so a saved plan's history is the complete record. The report gives the user evidence to review before acting.

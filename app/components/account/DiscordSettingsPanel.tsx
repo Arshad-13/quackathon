@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DiscordSettings } from "../../../src/accounts/types.ts";
 import { changeDiscord, getDiscord, problemText, removeDiscord, testDiscord } from "./api.ts";
 import s from "./account.module.css";
@@ -11,6 +11,7 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
+  const mounted = useRef(true);
   const changed = !!webhook.trim() || enabled !== settings?.enabled;
 
   function update(next: DiscordSettings) {
@@ -19,42 +20,53 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
     setWebhook("");
   }
 
-  async function perform(action: () => Promise<void>) {
+  useEffect(() => {
+    let current = true;
+    mounted.current = true;
+    // A failed load leaves the panel hidden.
+    getDiscord(id).then((next) => { if (current) update(next); }, () => {});
+    return () => {
+      current = false;
+      mounted.current = false;
+    };
+  }, [id]);
+
+  /** The action resolves to what to show, which is dropped if the panel has gone. */
+  async function perform(action: () => Promise<() => void>) {
     if (busy) return;
     setBusy(true);
     setFeedback(undefined);
     try {
-      await action();
+      const show = await action();
+      if (mounted.current) show();
     } catch (error) {
-      setFeedback({ message: problemText(error), error: true });
+      if (mounted.current) setFeedback({ message: problemText(error), error: true });
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
-  function load() {
-    return perform(async () => update(await getDiscord(id)));
-  }
+  if (!settings || (!settings.available && !settings.configured)) return null;
 
-  const status = settings?.configured
+  const status = settings.configured
     ? !settings.ready ? "Saved webhook unavailable. Replace it to resume delivery."
       : !settings.enabled ? "Webhook saved · alerts paused"
       : watched ? "Webhook saved · daily alerts enabled" : "Webhook saved · turn on daily checks to receive alerts"
-    : settings?.available ? "No personal webhook configured" : "Personal Discord alerts are unavailable on this site";
+    : "No personal webhook configured";
 
   return (
-    <details className={s.discordSettings} onToggle={(event) => {
-      if (event.currentTarget.open && !settings && !feedback) void load();
-    }}>
+    <details className={s.discordSettings}>
       <summary>Discord alerts</summary>
-      {!settings && !busy && <button type="button" onClick={() => void load()}>Load settings</button>}
-      {settings && <p>{status}</p>}
-      {settings?.available && (
+      <p>{status}</p>
+      {settings.available && (
         <form onSubmit={(event) => {
           event.preventDefault();
           void perform(async () => {
-            update(await changeDiscord(id, enabled, webhook.trim() || undefined));
-            setFeedback({ message: "Discord settings saved." });
+            const next = await changeDiscord(id, enabled, webhook.trim() || undefined);
+            return () => {
+              update(next);
+              setFeedback({ message: "Discord settings saved." });
+            };
           });
         }}>
           <p>In Discord, open the channel&apos;s Integrations settings, create an incoming webhook, and paste its URL here.</p>
@@ -73,15 +85,18 @@ export function DiscordSettingsPanel({ id, watched }: { id: string; watched: boo
               <button className="secondary" disabled={!changed}>Save Discord settings</button>
               <button type="button" disabled={!settings.ready || !!webhook.trim()} onClick={() => void perform(async () => {
                 await testDiscord(id);
-                setFeedback({ message: "Discord accepted the test notification." });
-              })}>Send Test Notification</button>
+                return () => setFeedback({ message: "Discord accepted the test notification." });
+              })}>Send test message</button>
             </div>
           </fieldset>
         </form>
       )}
-      {settings?.configured && <button type="button" disabled={busy} onClick={() => void perform(async () => {
-        update(await removeDiscord(id));
-        setFeedback({ message: "Webhook removed and alerts disabled." });
+      {settings.configured && <button type="button" disabled={busy} onClick={() => void perform(async () => {
+        const next = await removeDiscord(id);
+        return () => {
+          update(next);
+          setFeedback({ message: "Webhook removed and alerts disabled." });
+        };
       })}>Remove webhook</button>}
       {busy && <p role="status">Working on Discord settings…</p>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "error" : undefined}>

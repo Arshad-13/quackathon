@@ -182,7 +182,7 @@ function Detail({ id }: { id: string }) {
   return (
     <>
       <div>
-        {(!report || report.plan.name !== plan.name) && <h1>{plan.name}</h1>}
+        {(!report || report.plan.name !== plan.name) && <h1 className={report ? undefined : s.unchecked}>{plan.name}</h1>}
         <div className="actions">
           <button className="secondary" aria-disabled={checking} onClick={() => void check()}>
             <RefreshCw /> {checking ? "Checking…" : "Check now"}

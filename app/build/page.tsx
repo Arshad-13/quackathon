@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Download, Upload, ArrowUpRight, Trash2, X, Pencil } from "lucide-react";
+import { Plus, Download, Upload, ArrowUpRight, Trash2, X, Pencil, ClipboardPaste } from "lucide-react";
 import type { Assumption, AssumptionType, Plan, PlanPart } from "../../src/types.ts";
 import { samplePlan } from "../../src/samples/plan.ts";
 import { loadPlan, savePlan } from "../../src/plan/store.ts";
@@ -58,7 +58,8 @@ export default function Builder() {
   const [dragging, setDragging] = useState(false),
     [saved, setSaved] = useState(false),
     [link, setLink] = useState<SavedLink>(),
-    [elsewhere, setElsewhere] = useState(false);
+    [elsewhere, setElsewhere] = useState(false),
+    [canParse, setCanParse] = useState(false);
   // This tab's own draft and link. Storage is only touched once the page is in the browser.
   const [session] = useState(() =>
     draftSession({
@@ -119,6 +120,12 @@ export default function Builder() {
       setError("Could not restore the saved draft.");
     }
   }
+  useEffect(() => {
+    fetch("/api/parse-plan")
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((data) => setCanParse(data?.enabled === true))
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     function changed(e: StorageEvent) {
       if (e.key !== DRAFT_KEY && e.key !== null) return;
@@ -292,7 +299,11 @@ export default function Builder() {
         <span className="label">Plan builder {saved && " / Saved locally"}</span>
         <div className="actions">
           <button onClick={() => replace(fresh)}>New plan</button>
-          <button onClick={() => setPanel({ kind: "parse" })}>Paste written plan</button>
+          {canParse && (
+            <button onClick={() => setPanel({ kind: "parse" })}>
+              <ClipboardPaste /> Paste written plan
+            </button>
+          )}
           <button id="import" onClick={() => file.current?.click()}>
             <Upload /> Import
           </button>

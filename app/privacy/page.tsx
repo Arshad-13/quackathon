@@ -24,6 +24,11 @@ export default function Privacy() {
           checked daily, and their checks (the newest {MAX_HISTORY} for each plan).
         </p>
         <p>
+          If you add a Discord webhook to a plan, we store its address encrypted. When a daily check finds a
+          change, the plan&apos;s name, what changed and the affected parts are sent to that Discord channel.
+          Removing the webhook, the plan or your account deletes the address.
+        </p>
+        <p>
           The sign-in keys that service gives us are stored encrypted, and a cookie keeps you signed in.
           FactLock never gets your password, and doesn&apos;t keep your IP address with your sign-in.
         </p>
@@ -32,6 +37,10 @@ export default function Privacy() {
         <p>
           To check an assumption, its details, such as a company or place name, are sent through Produck to the
           data sources.
+        </p>
+        <p>
+          If you choose “Paste written plan”, the text you paste is sent to an AI service, which suggests the
+          checks. FactLock doesn&apos;t save that text, but the AI service has its own rules about keeping it.
         </p>
         <p>Daily checks happen only for plans with “Check every day” on.</p>
         <p>Please don&apos;t save confidential plans.</p>

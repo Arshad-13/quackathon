@@ -1,10 +1,15 @@
-﻿import { rateLimit } from "../server/check-limits.ts";
+import { rateLimit } from "../server/check-limits.ts";
 import { acceptsJson, readJson, requestPolicy, RequestProblem } from "../server/check-request.ts";
 import { MAX_PROSE, readExtraction } from "./extraction.ts";
 import { InferenceBusy } from "./inference.ts";
 
 type Infer = (prose: string, signal: AbortSignal) => Promise<unknown>;
 type Env = Parameters<typeof requestPolicy>[0];
+
+/** Lets the page hide the feature when no AI service is set up. Says nothing else. */
+export function parseStatus(infer: Infer | undefined): Response {
+  return Response.json({ enabled: !!infer }, { headers: { "Cache-Control": "no-store" } });
+}
 
 export function createParseHandler(infer: Infer | undefined, env: Env) {
   const policy = requestPolicy(env);

@@ -35,7 +35,7 @@ The checks run live through Produck, so the server needs your own key. Get one a
 
 Accounts are optional. Without a database and a sign-in app, the site runs without them. To set them up, see [Accounts](docs/ACCOUNTS.md).
 
-To suggest checks and dependencies from pasted prose in the builder, configure a server-side inference endpoint. See [Natural-language plan parsing](docs/NATURAL_LANGUAGE_PARSING.md).
+Two more features are optional and stay hidden until they are set up: turning a written plan into suggested checks, which needs an AI service ([setup](docs/NATURAL_LANGUAGE_PARSING.md)), and Discord alerts ([setup](docs/ACCOUNTS.md#discord-change-notifications)).
 
 | Page | What it does |
 | --- | --- |
@@ -53,6 +53,10 @@ In the builder, import one of these examples and choose **Check plan**.
 | [Small business](examples/small-business.json) | Check a currency budget, legal-entity status, and a driving distance |
 
 See the [example evidence and expected results](examples/README.md) before comparing outcomes.
+
+## Start from a written plan
+
+In the builder, choose **Paste written plan** and describe your plan in plain words. An AI service suggests the checks, limits and connections, and asks about anything unclear. You review and edit the suggestions before using them. The AI only drafts the plan: every verdict still comes from a live source through Produck. A budget limit, such as INR 140,000 for a USD 1,500 purchase, is calculated in our code, not by the AI.
 
 ## How checks work
 
@@ -98,9 +102,10 @@ Sign in with GitHub on the [live site](https://factlock.vercel.app/plans). The f
 - **Save** up to 10 plans and open them on any device.
 - **Check every day** rechecks up to 3 of them once a day, through Produck like any other check.
 - **History** shows what changed between checks, such as an assumption going from Holds to Broken. A check that failed or didn't finish is shown as that, never as a result.
+- **Discord alerts** send a message to your own channel when a daily check finds a change, such as Holds to Broken. Add a webhook under **Discord alerts** on a saved plan.
 - **Delete** one plan, or your account with everything in it.
 
-FactLock doesn't send alerts yet, so changes appear in the plan's history. The [privacy page](https://factlock.vercel.app/privacy) lists what an account stores.
+Each change is sent at most once and isn't retried, so the plan's history is the complete record. The [privacy page](https://factlock.vercel.app/privacy) lists what an account stores.
 
 ## Check from the terminal
 

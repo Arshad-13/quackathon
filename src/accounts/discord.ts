@@ -1,4 +1,4 @@
-﻿import { compareChecks } from "./compare.ts";
+import { compareChecks } from "./compare.ts";
 import type { CheckResult, PlanReport, Status, Value } from "../types.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;

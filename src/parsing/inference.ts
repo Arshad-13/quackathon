@@ -1,4 +1,4 @@
-﻿import { checkers } from "../checkers/index.ts";
+import { checkers } from "../checkers/index.ts";
 
 const checkerSchema = Object.values(checkers).map(({ type, fields, limit }) => ({
   type, input: fields.map(({ name, label, options }) => ({ name, label, options })),
