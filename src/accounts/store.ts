@@ -116,6 +116,59 @@ export async function countDue(db: Db): Promise<number> {
   return rows[0].due;
 }
 
+export type StoredDiscord = { enabled: boolean | null; webhook: string | null };
+
+export async function readDiscord(db: Db, userId: string, id: string): Promise<StoredDiscord | undefined> {
+  const { rows } = await db.query(
+    "select discord_enabled as enabled, discord_webhook as webhook from saved_plan where id = $1 and user_id = $2",
+    [id, userId],
+  );
+  return rows[0];
+}
+
+/** Undefined webhook preserves the saved destination. Null removes it and keeps delivery off. */
+export async function writeDiscord(
+  db: Db, userId: string, id: string, enabled: boolean, webhook?: string | null,
+): Promise<StoredDiscord | undefined> {
+  const { rows } = await db.query(
+    `update saved_plan set discord_enabled = $3,
+       discord_webhook = case when $4::boolean then $5::text else discord_webhook end
+     where id = $1 and user_id = $2 and (not $3 or coalesce($5::text, discord_webhook) is not null)
+     returning discord_enabled as enabled, discord_webhook as webhook`,
+    [id, userId, enabled, webhook !== undefined, webhook ?? null],
+  );
+  return rows[0];
+}
+
+/** Latest successful report before this check in the same ordering as saved history. */
+export async function previousCheckReport(db: Db, start: CheckStart): Promise<PlanReport | undefined> {
+  const { rows } = await db.query(
+    `select prior.report from plan_check prior
+     join plan_check latest on latest.id = $1 and latest.plan_id = prior.plan_id
+     join saved_plan p on p.id = latest.plan_id
+     where p.id = $2 and p.user_id = $3 and prior.report is not null
+       and (prior.checked_at, prior.id) < (latest.checked_at, latest.id)
+     order by prior.checked_at desc, prior.id desc limit 1`,
+    [start.checkId, start.id, start.userId],
+  );
+  return rows[0]?.report;
+}
+
+/** Reserve the send before contacting Discord. An ambiguous delivery must not be retried. */
+export async function claimDiscordDelivery(db: Db, start: CheckStart, settings?: StoredDiscord): Promise<boolean> {
+  const { rows } = await db.query(
+    `update plan_check c set discord_attempted_at = now() from saved_plan p
+     where c.id = $1 and c.plan_id = p.id and p.id = $2 and p.user_id = $3
+       and p.watched and c.revision = p.revision and c.trigger = 'daily'
+       and c.report is not null and c.discord_attempted_at is null
+       and (not $4::boolean or (p.discord_enabled is not distinct from $5::boolean
+           and p.discord_webhook is not distinct from $6::text))
+     returning c.id`,
+    [start.checkId, start.id, start.userId, !!settings, settings?.enabled ?? null, settings?.webhook ?? null],
+  );
+  return rows.length === 1;
+}
+
 /** Sign-ins that ran out, which nothing else removes if no one looks them up. */
 export async function removeExpired(db: Db): Promise<void> {
   await db.query('delete from "verification" where "expiresAt" < now()');

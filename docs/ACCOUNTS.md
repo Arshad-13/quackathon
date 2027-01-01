@@ -44,3 +44,39 @@ at a time, and starts no new plan after 200 seconds. Running it twice on one day
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | A GitHub OAuth app, with the callback `/api/auth/callback/github` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional |
 | `CRON_SECRET` | A long random text |
+
+## Discord change notifications
+
+For personal Discord alerts, set `FACTLOCK_DISCORD_ENCRYPTION_KEY` to a dedicated 32-byte random
+key encoded as 64 hexadecimal characters. Generate one with
+`node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Keep it stable and server-side.
+Losing or changing this key requires owners to save their webhook URLs again.
+
+Apply the existing account migration against the intended database before using the settings.
+The migration adds `discord_enabled` and `discord_webhook` to `saved_plan`. Use a local database
+for development. The normal production build runs the account migration when a database URL is set.
+
+On your saved plan, open **Discord alerts** and paste the incoming webhook URL from your Discord
+channel's **Integrations** settings. Save it, then use **Send Test Notification** to test the saved
+destination. Enable alerts and **Check every day** to receive changes from the daily job. Pausing keeps the
+webhook for later. Removing clears it and keeps alerts off. Test messages work with alerts paused.
+
+### Optional team destination
+
+Open an approved saved plan and copy its ID from `/plans/<id>`. Turn on **Watch** for the plan.
+Set `FACTLOCK_DISCORD_PLAN_IDS` to the approved IDs separated by commas. Set
+`FACTLOCK_DISCORD_WEBHOOK_URL` to the incoming webhook URL for the target Discord channel.
+Keep both variables server-side and set them in the deployment environment used by the daily job.
+Configure only plans approved for sharing in that channel.
+The team destination applies only to allowlisted plans that have never overridden notification settings.
+An owner who pauses, removes, or has an unreadable personal webhook stays off the team destination.
+
+Run `node --env-file=.env scripts/discord-test.ts exchange-rate` to preview a sample message locally.
+Add `--send` to deliver the **[TEST]** message through the configured webhook. The sample command
+uses neither a database nor Produck and does not use the saved-plan allowlist.
+
+For scheduled testing, deploy with accounts and cron configured. Open the saved plan and use
+**Check now** to create a baseline, then wait for the daily check. An alert is sent only if
+a comparable assumption's status changes. Links open the saved plan and require its owner's account.
+The daily job saves the report first, then claims at most one delivery attempt for that check.
+It does not retry a failed or uncertain delivery.

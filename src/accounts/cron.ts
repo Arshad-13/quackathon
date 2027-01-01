@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { validatePlan } from "../plan/validate.ts";
 import type { Plan, PlanReport } from "../types.ts";
 import { answer, OFF, refuse, safely } from "./http.ts";
+import { discordSummary, discordWebhook, type discordNotifications } from "./discord.ts";
+import type { discordCredentials } from "./discord-credentials.ts";
 import type { Services } from "./services.ts";
 import * as store from "./store.ts";
 
@@ -16,13 +18,15 @@ type Options = {
   services: () => Services | undefined;
   /** Checks one plan and returns a report that is safe to store. */
   run: (plan: Plan) => Promise<PlanReport>;
+  discord?: ReturnType<typeof discordNotifications>;
+  personalDiscord?: { credentials: ReturnType<typeof discordCredentials>; baseURL?: string; send?: typeof fetch };
   now?: () => number;
   budgetMs?: number;
   timeoutMs?: number;
 };
 
 export function createCronHandler(options: Options) {
-  const { secret, services, run } = options;
+  const { secret, services, run, discord, personalDiscord } = options;
   const now = options.now ?? (() => performance.now());
   const budgetMs = options.budgetMs ?? START_BUDGET_MS;
   const timeoutMs = options.timeoutMs ?? PLAN_TIMEOUT_MS;
@@ -64,9 +68,28 @@ export function createCronHandler(options: Options) {
             }
             // Once more after a database error, or the plan would wait a day for an answer.
             const save = () => store.recordCheck(db, claim, "daily", outcome);
-            await save().catch(save);
+            const saved = await save().catch(save);
             if ("report" in outcome) checked += 1;
             else failed += 1;
+            const fallback = discord?.allows(claim.id) ? discord : undefined;
+            if (saved?.report && (fallback || personalDiscord?.credentials)) {
+              try {
+                const settings = await store.readDiscord(db, claim.userId, claim.id);
+                if (!settings) continue;
+                const deliver = settings.enabled === true
+                  ? discordWebhook(personalDiscord?.credentials?.open(settings.webhook, claim.userId, claim.id),
+                    personalDiscord?.send)
+                  : settings.enabled === null && settings.webhook === null ? fallback?.deliver : undefined;
+                if (!deliver) continue;
+                const before = await store.previousCheckReport(db, claim);
+                const summary = discordSummary(saved.report, before,
+                  { planId: claim.id, baseURL: personalDiscord?.baseURL ?? fallback?.baseURL });
+                if (summary && await store.claimDiscordDelivery(db, claim, settings) && !await deliver(summary))
+                  console.warn("FactLock Discord delivery failed");
+              } catch {
+                console.warn("FactLock Discord delivery failed");
+              }
+            }
           } catch {
             failed += 1;
           }

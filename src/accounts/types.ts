@@ -57,6 +57,12 @@ export type NewPlan = { plan: Plan };
 export type PlanChange = { plan: Plan; revision: number; watched?: boolean } | { watched: boolean };
 /** GET /api/plans/[id]. Newest check first. */
 export type PlanDetail = { plan: SavedPlan; history: HistoryEntry[] };
+export type DiscordSettings = {
+  available: boolean;
+  configured: boolean;
+  enabled: boolean;
+  ready: boolean;
+};
 // DELETE /api/plans/[id] answers 204.
 // POST /api/plans/[id]/check answers with the new HistoryEntry.
 // Every refusal is { error: string } with a message for the user: 400, 401, 403, 404, 409, 413, 429 or 503.

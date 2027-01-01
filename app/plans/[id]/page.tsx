@@ -8,6 +8,7 @@ import { useAccount } from "../../components/account/AccountProvider";
 import { Confirm } from "../../components/account/Confirm";
 import { SignIn } from "../../components/account/SignIn";
 import { Watch } from "../../components/account/Watch";
+import { DiscordSettingsPanel } from "../../components/account/DiscordSettingsPanel";
 import {
   changePlan,
   checkPlan,
@@ -203,6 +204,7 @@ function Detail({ id }: { id: string }) {
           </p>
         )}
       </div>
+      <DiscordSettingsPanel key={plan.id} id={plan.id} watched={plan.watched} />
       {interrupted && (
         <div role="alert">
           <p className="error">
