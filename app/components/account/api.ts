@@ -1,5 +1,6 @@
 import type {
   Account,
+  DiscordSettings,
   HistoryEntry,
   PlanChange,
   PlanDetail,
@@ -146,6 +147,22 @@ export const checkPlan = (id: string, send = fetch) =>
 export async function deletePlan(id: string, send = fetch): Promise<void> {
   const { status } = await call(planPath(id), send, { method: "DELETE" });
   if (status !== 204) throw new ApiError(FAILED, 0);
+}
+
+function isDiscordSettings(value: unknown): value is DiscordSettings {
+  return isObject(value) && typeof value.available === "boolean" && typeof value.configured === "boolean"
+    && typeof value.enabled === "boolean" && typeof value.ready === "boolean";
+}
+
+export const getDiscord = (id: string, send = fetch) =>
+  read(isDiscordSettings, planPath(id) + "/discord", send);
+export const changeDiscord = (id: string, enabled: boolean, webhookUrl?: string, send = fetch) =>
+  read(isDiscordSettings, planPath(id) + "/discord", send, { method: "PATCH", body: { enabled, webhookUrl } });
+export const removeDiscord = (id: string, send = fetch) =>
+  read(isDiscordSettings, planPath(id) + "/discord", send, { method: "DELETE" });
+export async function testDiscord(id: string, send = fetch): Promise<void> {
+  const { data } = await call(planPath(id) + "/discord", send, { method: "POST" });
+  if (!isObject(data) || data.sent !== true) throw new ApiError(FAILED, 0);
 }
 
 export const statusOf = (error: unknown) => (error instanceof ApiError ? error.status : 0);
