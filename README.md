@@ -1,130 +1,142 @@
 # FactLock
 
-[![FactLock daily check](https://factlock.vercel.app/api/badge)](factlock.json)
+**Check the facts your plan depends on. See what changes when one no longer holds.**
 
-**Tell it what your plan depends on, and it tells you when to rethink.**
+<p align="center">
+  <a href="https://factlock.vercel.app">Live application</a> ·
+  <a href="https://drive.google.com/file/d/1VwZYX9quZ6Ww8vfkXnzpiCKmMKIW2okk/view?usp=drive_link">Demo video</a> ·
+  <a href="docs/DEMO.md">Demo script</a>
+</p>
 
-**Live site: [factlock.vercel.app](https://factlock.vercel.app)**
+<p align="center">
+  <img src="public/home.png" alt="FactLock home page showing a sample assumption and its current status" width="900">
+</p>
 
-TODO: add the video link.
+FactLock turns a plan's assumptions into checks against public data. Each check has a threshold, evidence, source, observation time, and a trace of how its data was found. Link assumptions to plan components to see which decisions need review when a check breaks.
 
-FactLock checks the assumptions your plan depends on. Give each assumption a limit, link it to the parts of the plan it supports, and see what needs revisiting when the evidence changes.
+## How it works
 
 ```mermaid
 flowchart LR
-    plan["Plan with assumptions and limits"] --> discover["Produck searches for a data route"]
-    discover --> retrieve["Produck executes the selected route"]
-    retrieve --> verify["FactLock compares evidence with the limit"]
-    verify --> report["Report shows evidence, time, and affected plan parts"]
+    Browser["Plan builder and report"] --> API["Next.js API and validation"]
+    API --> Engine["Execution engine and checkers"]
+    Engine <-->|search and execute| Produck["Produck router"]
+    Produck --> Sources["Public data services"]
+    Engine --> Report["Evidence, verdicts, and plan impacts"]
+    Report --> Browser
 ```
 
-For example, a team preparing a release can check its pinned dependencies for known advisories. If a check is broken, FactLock follows the dependency links through dependency review to release approval. If the provider cannot supply usable evidence, the result is **Couldn't check**.
+The browser edits and reviews plans. The server validates each request and runs the shared engine. Produck discovers and executes provider routes. FactLock validates the observations, applies each plan's threshold, and returns a report with dependency impacts.
 
-You can check a plan without an account. Sign in with GitHub to save it, and FactLock checks it again every day and keeps a history of what changed.
+## What you can do
+
+### Build and verify plans
+
+- Check six assumption types: **exchange rates**, **package security**, **paper retractions**, **company status**, **rainfall**, and **road distance**.
+- Start with one of three examples, create a plan by hand, or import and download a `factlock.json` plan.
+- Add, edit, and remove assumptions and plan components. Connect checks to components to model direct and indirect dependencies.
+- See **Holds**, **At risk**, **Broken**, or **Couldn't check**. Missing or unreliable evidence stays unchecked. A positive upper limit becomes at risk when 90% or more is used and the limit still holds. Broken assumptions show the affected parts of the plan.
+- Inspect each source, observed value, threshold, timestamp, and Produck search and execution trace.
+- Use **What if the limit were...** to preview a different numeric threshold and its impact without running providers again.
+
+<table width="100%" cellspacing="12" cellpadding="0">
+  <tbody>
+    <tr>
+      <td width="50%" valign="top"><img src="public/plan.png" alt="FactLock plan builder with six assumptions connected to plan components" width="440"></td>
+      <td width="50%" valign="top"><img src="public/check.png" alt="FactLock verification report summarizing assumption statuses and affected plan parts" width="440"></td>
+    </tr>
+  </tbody>
+</table>
+
+| Check | Live data route |
+| --- | --- |
+| Exchange rate | Frankfurter |
+| Package security | OSV advisories and package-version evidence |
+| Paper retraction | OpenAlex |
+| Company status | GLEIF |
+| Rainfall forecast | Open-Meteo place lookup and forecast |
+| Road distance | Open-Meteo place lookup and GraphHopper routing |
+
+The engine uses Produck search and execution for provider access. It retries and uses supported backup routes where available. If it cannot establish trustworthy evidence, the result is **Couldn't check**, not a guessed verdict.
+
+<table width="100%" cellspacing="12" cellpadding="0">
+  <tbody>
+    <tr>
+      <td width="50%" valign="top"><img src="public/evidence.png" alt="FactLock evidence panel showing readings, thresholds, sources, and statuses" width="440"></td>
+      <td width="50%" valign="top"><img src="public/produck.png" alt="FactLock Produck execution trace showing provider search and execution steps" width="440"></td>
+    </tr>
+  </tbody>
+</table>
+
+### Start from written prose
+
+In the builder, choose **Paste written plan**. An optional configured LLM proposes supported checks, limits, plan components, and dependencies. It calls out missing or ambiguous details and lets you edit or remove suggestions before using the plan. Deterministic application code handles derived arithmetic such as an exchange-rate cap from a purchase budget. The LLM drafts the plan; the existing verification engine produces every verdict.
+
+### Save, monitor, and notify
+
+Checking a plan does not require an account. With accounts configured, sign in using GitHub or Google to save plans, run a check on demand, enable daily checks, and review status history. Each saved plan can store one private Discord or Slack incoming webhook and send a test message. Scheduled checks send a summary when an assumption changes status. See [account, database, and notification setup](docs/ACCOUNTS.md).
+
+### Automate from GitHub or a terminal
+
+- **GitHub monitoring:** the workflow checks `factlock.json` daily, on plan changes, or by manual dispatch. It saves a sanitized report before setting a failing job status for broken assumptions. The `/api/badge` endpoint displays the latest report and marks stale or failed reports. See [workflow and badge setup](app/api/badge/README.md).
+- **CLI:** run the same plan through the engine with a readable report or `--json` output. Exit codes distinguish success, broken assumptions, invalid input, and fatal execution errors. Unchecked checks warn without turning the run into a broken verdict.
 
 ## Try it locally
 
-Use Node.js 24. From the repository root:
+Requirements: Node.js 24 and npm.
 
 ```sh
 npm ci
+cp .env.example .env.local
 npm run dev
 ```
 
-The checks run live through Produck, so the server needs your own key. Get one at [agentic.tryproduck.com/quickstart](https://agentic.tryproduck.com/quickstart). Copy [.env.example](.env.example) to `.env.local` and fill in `PRODUCK_API_KEY`. Git ignores that file. A `PRODUCK_API_KEY` environment variable also works. On Windows, a key saved with `setx` is found too. Never commit a key.
+Open [http://localhost:3000](http://localhost:3000). Set `PRODUCK_API_KEY` in `.env.local` to enable live verification. The key is server-side. Get a key from the [Produck quickstart](https://agentic.tryproduck.com/quickstart). The site and plan builder can be explored without it, but live checks need it.
 
-Accounts are optional. Without a database and a sign-in app, the site runs without them. To set them up, see [Accounts](docs/ACCOUNTS.md).
+Optional features need their corresponding server-side configuration:
 
-Two more features are optional and stay hidden until they are set up: turning a written plan into suggested checks, which needs an AI service ([setup](docs/NATURAL_LANGUAGE_PARSING.md)), and Discord or Slack alerts ([setup](docs/ACCOUNTS.md#discord-and-slack-alerts)).
-
-| Page | What it does |
+| Feature | Configuration |
 | --- | --- |
-| [localhost:3000](http://localhost:3000) | Home page with sample readings |
-| [localhost:3000/build](http://localhost:3000/build) | Plan builder: load an example, import or download a plan, and drag checks onto plan parts |
-| [localhost:3000/results](http://localhost:3000/results) | Checks your saved plan live and shows the evidence and the ripple effect. Number limits can be tried with "What if the limit were…". "How Produck did this" is at the bottom |
-| [localhost:3000/plans](http://localhost:3000/plans) | Your saved plans, when accounts are set up |
+| Written-plan extraction | `FACTLOCK_LLM_URL`, `FACTLOCK_LLM_MODEL`, and, if required by the provider, `FACTLOCK_LLM_API_KEY`. Use an OpenAI-compatible chat completions endpoint with structured JSON output. See [LLM setup](docs/NATURAL_LANGUAGE_PARSING.md). |
+| Accounts and saved plans | `DATABASE_URL`, `BETTER_AUTH_SECRET`, and an OAuth provider's client ID and secret. GitHub is supported; Google is optional. Configure the provider callback as `/api/auth/callback/github` or `/api/auth/callback/google`. |
+| Personal Discord and Slack webhooks | `FACTLOCK_DISCORD_ENCRYPTION_KEY`, a stable 32-byte key encoded as 64 hexadecimal characters. Webhook destinations are encrypted at rest. |
+| Daily account checks | `CRON_SECRET` for `/api/cron/daily`, plus a hosting scheduler configured to call the route daily. |
+| Repository badge | Optional `FACTLOCK_BADGE_REPOSITORY=owner/repo` when the monitored public repository is not the default. |
 
-In the builder, import one of these examples and choose **Check plan**.
+Accounts, LLM extraction, and notifications are optional. Without their configuration, the core builder and manual plan checking remain available. Set `FACTLOCK_ORIGINS` to the trusted site origin when deploying LLM extraction. For the global team webhook fallback, use `FACTLOCK_DISCORD_WEBHOOK_URL` with the comma-separated `FACTLOCK_DISCORD_PLAN_IDS` allowlist. Personal destinations take precedence and are never sent to that fallback. Full details are in [account and notification setup](docs/ACCOUNTS.md).
 
-| Example | Checks |
+## Example plans
+
+Open an example in the builder and choose **Check plan**. Provider results can change; the examples guide the scenario, not a guaranteed live verdict.
+
+| Example | Scenario |
 | --- | --- |
-| [Researcher](examples/researcher.json) | Screen two papers for retraction and check a fieldwork rain limit |
-| [Developer](examples/developer.json) | Compare known advisories for two pinned npm dependencies |
-| [Small business](examples/small-business.json) | Check a currency budget, legal-entity status, and a driving distance |
+| [Researcher](examples/researcher.json) | Paper screening and a fieldwork rainfall limit |
+| [Developer](examples/developer.json) | Pinned npm packages and known advisories |
+| [Small business](examples/small-business.json) | Currency budget, supplier status, and road distance |
 
-See the [example evidence and expected results](examples/README.md) before comparing outcomes.
+See [captured evidence and expected behavior](examples/README.md) for fixture-backed context.
 
-## Start from a written plan
-
-In the builder, choose **Paste written plan** and describe your plan in plain words. An AI service suggests the checks, limits and connections, and asks about anything unclear. You review and edit the suggestions before using them. The AI only drafts the plan: every verdict still comes from a live source through Produck. A budget limit, such as INR 140,000 for a USD 1,500 purchase, is calculated in our code, not by the AI.
-
-## How checks work
-
-FactLock supports exchange rates, package advisories, paper retractions, company status, rainfall forecasts, and driving distance. Each checker validates the provider response. The engine records the source, time, and search and execution trace, then evaluates the value against the plan's limit.
-
-- **Holds** means the evidence is within the limit.
-- **At risk** means a positive upper limit is at least 90% used and still holds.
-- **Broken** means the evidence violates the limit. Linked plan parts are marked for review.
-- **Couldn't check** means the evidence was missing or unreliable.
-
-## How FactLock uses Produck
-
-FactLock calls Produck's hosted MCP router, using two tools:
-
-- `search`: each step describes what it needs in words, such as "latest exchange rate between two currencies". The engine takes the first route found that the checker knows how to read, and skips services that still need connecting.
-- `execute`: the engine calls that route and hands the answer to the checker.
-
-One check can take several steps and more than one service:
-
-| Check | Steps |
-| --- | --- |
-| Exchange rate | Frankfurter |
-| Package security | OSV for advisories, and Firecrawl to read the deps.dev page and confirm the version exists |
-| Research paper | OpenAlex |
-| Company status | GLEIF, page by page if needed |
-| Rain forecast | Open-Meteo place lookup, then forecast |
-| Road distance | Open-Meteo place lookup for both ends, then GraphHopper |
-
-## When a service fails
-
-- Temporary errors, such as a busy or unreachable service, are retried after a short wait.
-- If search finds nothing usable or does not answer, FactLock uses a tested backup route.
-- If a call fails, a second route is tried where there is one. Exchange rates have two Frankfurter routes. A package check can use a recent deps.dev page if OSV fails.
-- Requests and checks have time limits.
-- With no trustworthy answer, the result is **Couldn't check**, not a guess.
-
-The website also protects the shared key. Identical plans share one running check, and a report with no unchecked result is reused for 2 minutes. Each visitor can start 6 new plan checks a minute.
-
-## Accounts
-
-Sign in with GitHub on the [live site](https://factlock.vercel.app/plans). The first sign-in creates the account, and FactLock never sees a password.
-
-- **Save** up to 10 plans and open them on any device.
-- **Check every day** rechecks up to 3 of them once a day, through Produck like any other check.
-- **History** shows what changed between checks, such as an assumption going from Holds to Broken. A check that failed or didn't finish is shown as that, never as a result.
-- **Discord or Slack alerts** send a message to your own channel when a daily check finds a change, such as Holds to Broken. Add a webhook under **Discord or Slack alerts** on a saved plan. Each plan sends to one channel.
-- **Delete** one plan, or your account with everything in it.
-
-Each change is sent at most once and isn't retried, so the plan's history is the complete record. The [privacy page](https://factlock.vercel.app/privacy) lists what an account stores.
-
-## Check from the terminal
+## CLI and development checks
 
 ```sh
-node src/cli.ts check examples/researcher.json
-```
+node --env-file=.env.local src/cli.ts check examples/researcher.json
+node --env-file=.env.local src/cli.ts check examples/researcher.json --json
 
-The command does not read `.env.local` by itself. Set `PRODUCK_API_KEY` in your shell, or run `node --env-file=.env.local src/cli.ts check examples/researcher.json`. It exits with 1 when an assumption is broken.
-
-## Daily check and badge for a repository
-
-A plan can also live in a GitHub repository, with no account. A GitHub workflow rechecks the plan saved as [factlock.json](factlock.json) on `main` every day, and the badge at `/api/badge` shows the latest result. Ours watches FactLock itself: do the packages it's built with have known vulnerabilities? See [how to set up the daily check and badge](app/api/badge/README.md).
-
-## Tests
-
-```sh
 npm test
 npm run typecheck
 npm run build
 ```
 
-[Implementation plan](docs/PLAN.md) · [Accounts](docs/ACCOUNTS.md) · [Demo script](docs/DEMO.md) · [Project write-up](docs/WRITEUP.md) · [Phase 3 test inputs](examples/DIFFICULT-INPUTS.md)
+The CLI reads a plan file and uses the same execution engine as the web API. `--json` prints machine-readable output for automation. Exit codes are `0` for no broken assumptions, `1` for a broken assumption, `2` for invalid usage or a plan, and `3` for a fatal execution failure. Unchecked assumptions warn without failing the run. The build command runs the configured database migration step when database configuration is present.
+
+## Project notes
+
+- [Accounts, saved plans, daily checks, and Discord or Slack](docs/ACCOUNTS.md)
+- [Written-plan extraction and LLM configuration](docs/NATURAL_LANGUAGE_PARSING.md)
+- [GitHub workflow, CLI output, and badge](app/api/badge/README.md)
+- [Example plans and captured evidence](examples/README.md)
+- [Demo script](docs/DEMO.md)
+- [Project write-up](docs/WRITEUP.md)
+
+[![Daily verification](https://factlock.vercel.app/api/badge)](factlock.json)
