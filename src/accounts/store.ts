@@ -116,6 +116,33 @@ export async function countDue(db: Db): Promise<number> {
   return rows[0].due;
 }
 
+/** Latest successful report before this check in the same ordering as saved history. */
+export async function previousCheckReport(db: Db, start: CheckStart): Promise<PlanReport | undefined> {
+  const { rows } = await db.query(
+    `select prior.report from plan_check prior
+     join plan_check latest on latest.id = $1 and latest.plan_id = prior.plan_id
+     join saved_plan p on p.id = latest.plan_id
+     where p.id = $2 and p.user_id = $3 and prior.report is not null
+       and (prior.checked_at, prior.id) < (latest.checked_at, latest.id)
+     order by prior.checked_at desc, prior.id desc limit 1`,
+    [start.checkId, start.id, start.userId],
+  );
+  return rows[0]?.report;
+}
+
+/** Reserve the send before contacting Discord. An ambiguous delivery must not be retried. */
+export async function claimDiscordDelivery(db: Db, start: CheckStart): Promise<boolean> {
+  const { rows } = await db.query(
+    `update plan_check c set discord_attempted_at = now() from saved_plan p
+     where c.id = $1 and c.plan_id = p.id and p.id = $2 and p.user_id = $3
+       and p.watched and c.revision = p.revision and c.trigger = 'daily'
+       and c.report is not null and c.discord_attempted_at is null
+     returning c.id`,
+    [start.checkId, start.id, start.userId],
+  );
+  return rows.length === 1;
+}
+
 /** Sign-ins that ran out, which nothing else removes if no one looks them up. */
 export async function removeExpired(db: Db): Promise<void> {
   await db.query('delete from "verification" where "expiresAt" < now()');

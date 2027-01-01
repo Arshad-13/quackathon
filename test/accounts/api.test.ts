@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { createAuthHandler } from "../../src/accounts/auth-handler.ts";
 import { createCronHandler } from "../../src/accounts/cron.ts";
+import { discordNotifications } from "../../src/accounts/discord.ts";
 import { createAccountHandlers } from "../../src/accounts/handlers.ts";
 import * as store from "../../src/accounts/store.ts";
 import { checkers } from "../../src/checkers/index.ts";
@@ -355,6 +356,66 @@ async function watchedPlans(count: number) {
 
 const daily = (handle: (request: Request) => Promise<Response>) =>
   handle(request("GET", "/api/cron/daily", undefined, undefined, { authorization: "Bearer s" })).then(json);
+
+test("daily Discord delivery is allowlisted, follows stored history, and leaves failures in history", async (t) => {
+  const [approved] = await watchedPlans(2);
+  const log = t.mock.method(console, "warn", () => {});
+  const sends: { title: string; value: string; storedStatus: string; claimed: boolean }[] = [];
+  const discord = discordNotifications({
+    FACTLOCK_DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789012345678/test-token",
+    FACTLOCK_DISCORD_PLAN_IDS: approved,
+  }, undefined, async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    const { rows } = await test_.db.query(
+      "select report, discord_attempted_at from plan_check where plan_id = $1 order by checked_at desc limit 1", [approved]);
+    sends.push({ title: body.embeds[0].title, value: body.embeds[0].fields[0].value,
+      storedStatus: rows[0].report.results[0].status, claimed: !!rows[0].discord_attempted_at });
+    return new Response(null, { status: 503 });
+  });
+  const nextDay = () => test_.db.query("update saved_plan set claimed_at = now() - interval '1 day'");
+  let phase: "holds" | "broken" | "failed" = "holds";
+  const job = createCronHandler({
+    secret: () => "s", services: () => test_.services, discord,
+    run: async (input) => {
+      if (phase === "failed") throw new Error("fixture failure");
+      const value = report(input);
+      value.results[0].status = phase;
+      return value;
+    },
+  });
+  assert.deepEqual(await daily(job), { checked: 2, failed: 0, left: 0 });
+  assert.equal(sends.length, 0, "first reports are baselines");
+  await nextDay();
+  phase = "failed";
+  assert.deepEqual(await daily(job), { checked: 0, failed: 2, left: 0 });
+  assert.equal(sends.length, 0, "whole-run failures never send");
+  await nextDay();
+  phase = "broken";
+  assert.deepEqual(await daily(job), { checked: 2, failed: 0, left: 0 });
+  assert.equal(sends.length, 1, "failed runs are skipped when comparing and only the approved plan sends");
+  assert.equal(sends[0].title, "W0");
+  assert.match(sends[0].value, /Holds → Broken/);
+  assert.equal(sends[0].storedStatus, "broken");
+  assert.equal(sends[0].claimed, true);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args), [["FactLock Discord delivery failed"]]);
+  assert.deepEqual(await daily(job), { checked: 0, failed: 0, left: 0 });
+  await nextDay();
+  assert.deepEqual(await daily(job), { checked: 2, failed: 0, left: 0 });
+  assert.equal(sends.length, 1, "an unchanged status does not repeat the alert");
+  assert.equal((await test_.db.query("select * from plan_check")).rows.length, 8);
+});
+
+test("a stored daily check can only be claimed for Discord delivery once", async () => {
+  await watchedPlans(1);
+  const claim = await store.claimDuePlan(test_.db);
+  assert.ok(claim);
+  assert.equal(await store.claimDiscordDelivery(test_.db, claim), false);
+  await store.recordCheck(test_.db, claim, "daily", { report: report(claim.plan) });
+  assert.deepEqual((await Promise.all([
+    store.claimDiscordDelivery(test_.db, claim),
+    store.claimDiscordDelivery(test_.db, claim),
+  ])).sort(), [false, true]);
+});
 
 test("two daily runs started together on one connection skip claimed plans, and a failure or a hang stops nothing", async () => {
   await watchedPlans(5);

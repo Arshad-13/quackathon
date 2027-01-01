@@ -27,6 +27,8 @@ create table if not exists plan_check (
   check ((report is null) <> (error is null))
 );
 create index if not exists plan_check_latest on plan_check (plan_id, checked_at desc);
+-- Claim one Discord delivery attempt per persisted check, including across cron workers.
+alter table plan_check add column if not exists discord_attempted_at timestamptz;
 
 -- The limits are functions because counting is only safe after the lock: inside a volatile function
 -- each statement sees what others committed while we waited.

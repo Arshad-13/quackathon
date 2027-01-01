@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { validatePlan } from "../plan/validate.ts";
 import type { Plan, PlanReport } from "../types.ts";
 import { answer, OFF, refuse, safely } from "./http.ts";
+import { discordSummary, type discordNotifications } from "./discord.ts";
 import type { Services } from "./services.ts";
 import * as store from "./store.ts";
 
@@ -16,13 +17,14 @@ type Options = {
   services: () => Services | undefined;
   /** Checks one plan and returns a report that is safe to store. */
   run: (plan: Plan) => Promise<PlanReport>;
+  discord?: ReturnType<typeof discordNotifications>;
   now?: () => number;
   budgetMs?: number;
   timeoutMs?: number;
 };
 
 export function createCronHandler(options: Options) {
-  const { secret, services, run } = options;
+  const { secret, services, run, discord } = options;
   const now = options.now ?? (() => performance.now());
   const budgetMs = options.budgetMs ?? START_BUDGET_MS;
   const timeoutMs = options.timeoutMs ?? PLAN_TIMEOUT_MS;
@@ -64,9 +66,19 @@ export function createCronHandler(options: Options) {
             }
             // Once more after a database error, or the plan would wait a day for an answer.
             const save = () => store.recordCheck(db, claim, "daily", outcome);
-            await save().catch(save);
+            const saved = await save().catch(save);
             if ("report" in outcome) checked += 1;
             else failed += 1;
+            if (discord && saved?.report && discord.allows(claim.id)) {
+              try {
+                const before = await store.previousCheckReport(db, claim);
+                const summary = discordSummary(saved.report, before, { planId: claim.id, baseURL: discord.baseURL });
+                if (summary && await store.claimDiscordDelivery(db, claim) && !await discord.deliver(summary))
+                  console.warn("FactLock Discord delivery failed");
+              } catch {
+                console.warn("FactLock Discord delivery failed");
+              }
+            }
           } catch {
             failed += 1;
           }
