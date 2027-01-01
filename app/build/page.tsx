@@ -10,12 +10,22 @@ import { validatePlan } from "../../src/plan/validate.ts";
 import { checkers } from "../../src/checkers/index.ts";
 import { useIsland } from "../components/Workspace";
 import { Connections } from "../components/Connections";
-import { DRAFT_KEY, forgetReport } from "../components/results/check.ts";
+import { DRAFT_KEY, draftDiffers, forgetReport } from "../components/results/check.ts";
 import { CheckIcon } from "../components/checks";
 import { AssumptionEditor, Picker } from "../components/builder/AssumptionEditor";
 import { ParsePlan } from "../components/builder/ParsePlan";
 import { SavePlan } from "../components/account/SavePlan";
-import { UNLINK_EVENT, draftSession, takeOver, type SavedLink } from "../components/account/draft.ts";
+import { ReplaceDraft } from "../components/account/ReplaceDraft";
+import { useAccount } from "../components/account/AccountProvider";
+import { getPlan, statusOf } from "../components/account/api.ts";
+import {
+  UNLINK_EVENT,
+  draftSession,
+  draftText,
+  nothingToLose,
+  takeOver,
+  type SavedLink,
+} from "../components/account/draft.ts";
 import s from "../components/builder/builder.module.css";
 
 const fresh: Plan = { version: 1, name: "Untitled plan", assumptions: [], parts: [] };
@@ -70,6 +80,13 @@ export default function Builder() {
   );
   const latest = useRef(plan);
   const { notify } = useIsland();
+  const { expired } = useAccount();
+  // Read after waiting for the server, when the values of the render that started it are old.
+  const shown = useRef(panel),
+    checking = useRef(false),
+    gone = useRef(false),
+    unreadable = useRef(false);
+  shown.current = panel;
   const router = useRouter(),
     file = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
@@ -81,6 +98,7 @@ export default function Builder() {
     notify(null);
     try {
       const stored = write();
+      if (stored) unreadable.current = false;
       setLink(session.link);
       setSaved(stored);
       setElsewhere(!stored);
@@ -95,17 +113,53 @@ export default function Builder() {
   function take(next: Plan, from?: SavedLink) {
     change(next, () => session.replace(next, from));
   }
-  function replace(next: Plan, current = plan, from?: SavedLink) {
+  function replace(next: Plan, current = latest.current, from?: SavedLink) {
+    if (checking.current) return;
     const same = JSON.stringify(current) === JSON.stringify(next);
     const written = current.assumptions.length || current.parts.length;
-    if (written && !same) setPanel({ kind: "replace", next, link: from });
+    if (written && !same) void askUnlessSaved(next, current, from);
     else if (written && !from) change(next);
     else take(next, from);
+  }
+  async function askUnlessSaved(next: Plan, current: Plan, from?: SavedLink) {
+    checking.current = true;
+    const asked = shown.current,
+      held = session.link,
+      before = draftText(current, held);
+    const quiet =
+      !unreadable.current &&
+      (await nothingToLose({
+        plan: current,
+        link: held,
+        example: samplePlan,
+        savedCopy: (id) =>
+          getPlan(id).then(
+            (detail) => detail.plan.plan,
+            (e) => {
+              if (statusOf(e) === 401) expired();
+              throw e;
+            },
+          ),
+        unchanged: () => shown.current === asked && draftText(latest.current, session.link) === before,
+      }));
+    checking.current = false;
+    if (gone.current) return;
+    if (quiet) take(next, from);
+    else setPanel({ kind: "replace", next, link: from });
+  }
+  function beginSave() {
+    const finish = session.begin();
+    return (to: SavedLink) => {
+      if (!finish(to)) return;
+      setLink(to);
+      setElsewhere(!session.write(latest.current));
+    };
   }
   /** Loads the draft another tab wrote, with its link. */
   function load() {
     try {
       const found = restore(session.open());
+      unreadable.current = !!found.lost;
       if (found.lost) session.unlink();
       latest.current = found.plan;
       setPlan(found.plan);
@@ -146,12 +200,19 @@ export default function Builder() {
     };
   }, []);
   useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+  useEffect(() => {
     let initial = fresh,
       lost: boolean | undefined;
     try {
       const draft = session.open();
       ({ plan: initial, lost } = restore(draft));
       setSaved(!!draft);
+      unreadable.current = !!lost;
       if (lost) {
         setError("Could not restore the saved draft.");
         session.unlink();
@@ -358,14 +419,7 @@ export default function Builder() {
           plan={savable}
           link={link}
           startNew={() => take(fresh)}
-          begin={() => {
-            const finish = session.begin();
-            return (to) => {
-              if (!finish(to)) return;
-              setLink(to);
-              setElsewhere(!session.write(latest.current));
-            };
-          }}
+          begin={beginSave}
         />
       )}
       {error && (
@@ -435,7 +489,24 @@ export default function Builder() {
         {panel?.kind === "parse" && <ParsePlan accept={(next) => replace(next)} />}
         {panel?.kind === "choose" && <Picker choose={(type) => setPanel({ kind: "edit", type })} />}
         {panel?.kind === "edit" && <AssumptionEditor old={panel.old} type={panel.type} save={save} />}
-        {panel?.kind === "replace" && (
+        {panel?.kind === "replace" && !(link && panel.link?.id === link.id) && (
+          <ReplaceDraft
+            name={plan.name}
+            savable={savable}
+            link={link}
+            begin={beginSave}
+            proceed={(saved) => {
+              // Cancelled, or the builder was left, while the draft was being saved.
+              if (gone.current || shown.current !== panel) return true;
+              if (saved && draftDiffers(writePlanFile(latest.current), saved)) return false;
+              take(panel.next, panel.link);
+              return true;
+            }}
+            cancel={() => setPanel(undefined)}
+          />
+        )}
+        {/* The incoming copy is the older one of this very plan, so saving isn't offered. */}
+        {panel?.kind === "replace" && link && panel.link?.id === link.id && (
           <>
             <h2>Replace your draft?</h2>
             <p>

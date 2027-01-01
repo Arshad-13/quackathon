@@ -8,7 +8,7 @@ Target length **2 minutes 45 seconds**. Use the developer example to show a brok
 - Run [the developer example](../examples/developer.json) once and confirm the verdicts. On 31 December 2026, about 1 AM IST, lodash was broken (2 known vulnerabilities) and is-odd held (0). Live values can change.
 - One visitor can start 6 new or edited plans a minute. Wait a minute if you hit the limit.
 - The same plan checked again within 2 minutes shows the saved answer, with the same check time, if nothing was left unchecked.
-- Start with an empty builder, or be ready to choose **Replace draft** after importing.
+- Start with an empty builder, or be ready to choose **Continue without saving** if asked after importing.
 - Sign in before recording. Save the developer example, open it from **My plans**, choose **Check now** and turn on **Check every day**. Do this the day before if you can, so the history also has a daily check.
 - Your GitHub name shows in the menu and on **My plans**.
 - Keep keys, Discord and Slack webhook addresses, the GitHub sign-in page and provider connection screens out of the recording.

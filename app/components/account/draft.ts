@@ -129,6 +129,42 @@ export function beginRelink(plan: Plan, store: Store) {
   };
 }
 
+/**
+ * Can another plan take over the draft without asking? Only if the draft is the untouched example, or the
+ * saved plan it is linked to still holds the same content. The link alone proves nothing. Anything that
+ * goes wrong, or takes too long, counts as "no", and so does a draft that changed in the meantime.
+ */
+export async function nothingToLose({
+  plan,
+  link,
+  example,
+  savedCopy,
+  unchanged,
+  ms = 3000,
+}: {
+  plan: Plan;
+  link?: SavedLink;
+  example: Plan;
+  savedCopy: (id: string) => Promise<Plan>;
+  unchanged: () => boolean;
+  ms?: number;
+}): Promise<boolean> {
+  const draft = writePlanFile(plan);
+  let same = !draftDiffers(draft, example);
+  if (!same && link) {
+    try {
+      const copy = await new Promise<Plan | undefined>((done, fail) => {
+        const timer = setTimeout(done, ms, undefined);
+        savedCopy(link.id)
+          .then(done, fail)
+          .finally(() => clearTimeout(timer));
+      });
+      same = !!copy && !draftDiffers(draft, copy);
+    } catch {}
+  }
+  return same && unchanged();
+}
+
 /** Drops the stored draft's link: the person signed out, or that plan (any plan without an id) is gone. */
 export function unlinkDraft(id?: string, store?: Store): void {
   try {

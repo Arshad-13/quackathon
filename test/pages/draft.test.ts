@@ -7,6 +7,7 @@ import {
   draftText,
   handOver,
   linkFor,
+  nothingToLose,
   readDraftLink,
   takeOver,
   unlinkDraft,
@@ -151,4 +152,39 @@ test("a saved plan is handed to the builder once, with its revision", () => {
     store.items.set(OPEN_KEY, text);
     assert.equal(takeOver(store), undefined, text);
   }
+});
+
+const ask = (over: Partial<Parameters<typeof nothingToLose>[0]>) =>
+  nothingToLose({
+    plan: alpha,
+    link: A,
+    example: samplePlan,
+    savedCopy: async () => alpha,
+    unchanged: () => true,
+    ...over,
+  });
+
+test("the untouched example is replaced without asking the server", async () => {
+  const savedCopy = () => assert.fail("nothing to fetch");
+  assert.equal(await ask({ plan: samplePlan, link: undefined, savedCopy }), true);
+  assert.equal(await ask({ link: undefined, savedCopy }), false);
+});
+
+test("a linked draft is safe to replace only while the saved plan has the same content", async () => {
+  const ids: string[] = [];
+  const savedCopy = async (id: string) => (ids.push(id), { ...alpha, name: " ALPHA " });
+  assert.equal(await ask({ savedCopy }), true);
+  assert.deepEqual(ids, ["a"]);
+  assert.equal(await ask({ savedCopy: async () => bravo }), false);
+});
+
+test("a draft that changed while waiting is asked about", async () => {
+  let changed = false;
+  const savedCopy = async () => ((changed = true), alpha);
+  assert.equal(await ask({ savedCopy, unchanged: () => !changed }), false);
+});
+
+test("a failed or slow fetch is asked about", async () => {
+  assert.equal(await ask({ savedCopy: () => Promise.reject(new Error("404")) }), false);
+  assert.equal(await ask({ savedCopy: () => new Promise<Plan>(() => {}), ms: 5 }), false);
 });
