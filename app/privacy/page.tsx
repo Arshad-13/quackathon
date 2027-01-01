@@ -24,8 +24,8 @@ export default function Privacy() {
           checked daily, and their checks (the newest {MAX_HISTORY} for each plan).
         </p>
         <p>
-          If you add a Discord webhook to a plan, we store its address encrypted. When a daily check finds a
-          change, the plan&apos;s name, what changed and the affected parts are sent to that Discord channel.
+          If you add a Discord or Slack webhook to a plan, we store its address encrypted. When a daily check finds a
+          change, the plan&apos;s name, what changed and the affected parts are sent to that channel.
           Removing the webhook, the plan or your account deletes the address.
         </p>
         <p>

@@ -71,14 +71,14 @@ export function discordSummary(
   };
 }
 
-type Payload = NonNullable<ReturnType<typeof discordSummary>>;
+export type DiscordPayload = NonNullable<ReturnType<typeof discordSummary>>;
 
-export function discordConnectionTest(): Payload {
+export function discordConnectionTest(service: "Discord" | "Slack" = "Discord"): DiscordPayload {
   return {
     allowed_mentions: { parse: [] },
     embeds: [{
       author: { name: "FactLock" },
-      title: "[TEST] Discord connection",
+      title: `[TEST] ${service} connection`,
       description: "This is a test of your saved webhook. No plan checks were run.",
       color: 0x237c52,
       fields: [],
@@ -102,7 +102,7 @@ export function discordWebhook(raw: string | undefined, send = fetch) {
   if (!url) return;
   url.searchParams.set("wait", "true");
   const token = url.pathname.split("/").at(-1)!;
-  return async (payload: Payload): Promise<boolean> => {
+  return async (payload: DiscordPayload): Promise<boolean> => {
     try {
       const body = JSON.stringify(payload);
       if (body.includes(token)) return false;

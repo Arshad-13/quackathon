@@ -4,7 +4,7 @@ Plans often depend on facts checked only once. A release may assume a pinned pac
 
 FactLock puts assumptions and their dependencies in a small JSON plan. Users choose what to check and what result they can accept. Each completed check records evidence, a source, and a timestamp. A broken assumption highlights every plan part that depends on it, including indirect dependencies. An unavailable or inconclusive answer remains unchecked.
 
-Anyone can check a plan on the website without an account. Signing in with GitHub lets people save plans, have them checked every day and see what changed since the last check. They can also get a Discord message when a daily check finds a change.
+Anyone can check a plan on the website without an account. Signing in with GitHub lets people save plans, have them checked every day and see what changed since the last check. They can also get a Discord or Slack message when a daily check finds a change.
 
 People can also paste a plan in plain words. An AI service suggests the checks and connections, and the user reviews them before anything is checked. The AI never decides a verdict.
 
@@ -27,4 +27,4 @@ The app and CLI share the plan format and public engine interface. A GitHub work
 
 Tracking the assumptions behind a decision is not our invention. Our difference is that FactLock checks them automatically against live public sources through Produck.
 
-FactLock covers six specific kinds of assumptions. Results reflect available provider data and the time of the check. A missing registry record, unavailable route, or incomplete forecast can leave a check unresolved. A Discord alert is sent at most once and isn't retried, so a saved plan's history is the complete record. The report gives the user evidence to review before acting.
+FactLock covers six specific kinds of assumptions. Results reflect available provider data and the time of the check. A missing registry record, unavailable route, or incomplete forecast can leave a check unresolved. An alert is sent at most once and isn't retried, so a saved plan's history is the complete record. The report gives the user evidence to review before acting.

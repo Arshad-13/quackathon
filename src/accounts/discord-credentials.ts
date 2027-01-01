@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { discordUrl } from "./discord.ts";
+import { slackUrl, webhookUrl } from "./slack.ts";
 import type { StoredDiscord } from "./store.ts";
 import type { DiscordSettings } from "./types.ts";
 
@@ -27,7 +27,7 @@ export function discordCredentials(rawKey: string | undefined) {
         decipher.setAAD(scope(userId, planId));
         decipher.setAuthTag(value.subarray(12, 28));
         const plain = Buffer.concat([decipher.update(value.subarray(28)), decipher.final()]).toString("utf8");
-        return discordUrl(plain)?.href;
+        return webhookUrl(plain)?.href;
       } catch {}
     },
   };
@@ -36,10 +36,12 @@ export function discordCredentials(rawKey: string | undefined) {
 export function describeDiscord(
   stored: StoredDiscord, credentials: ReturnType<typeof discordCredentials>, userId: string, id: string,
 ): DiscordSettings {
+  const url = credentials?.open(stored.webhook, userId, id);
   return {
     available: !!credentials,
     configured: stored.webhook !== null,
     enabled: stored.enabled === true,
-    ready: !!credentials?.open(stored.webhook, userId, id),
+    ready: !!url,
+    service: url ? slackUrl(url) ? "slack" : "discord" : null,
   };
 }

@@ -45,9 +45,11 @@ at a time, and starts no new plan after 200 seconds. Running it twice on one day
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional |
 | `CRON_SECRET` | A long random text |
 
-## Discord change notifications
+## Discord and Slack alerts
 
-For personal Discord alerts, set `FACTLOCK_DISCORD_ENCRYPTION_KEY` to a dedicated 32-byte random
+Each saved plan can send alerts to one Discord or Slack channel. The names of the settings and columns say Discord because it came first. They hold either kind.
+
+For personal alerts, set `FACTLOCK_DISCORD_ENCRYPTION_KEY` to a dedicated 32-byte random
 key encoded as 64 hexadecimal characters. Generate one with
 `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Keep it stable and server-side.
 Losing or changing this key requires owners to save their webhook URLs again.
@@ -56,9 +58,9 @@ Apply the existing account migration against the intended database before using 
 The migration adds `discord_enabled` and `discord_webhook` to `saved_plan`. Use a local database
 for development. The normal production build runs the account migration when a database URL is set.
 
-On your saved plan, open **Discord alerts** and paste the incoming webhook URL from your Discord
-channel's **Integrations** settings. Save it, then use **Send test message** to test the saved
-destination. Enable alerts and **Check every day** to receive changes from the daily job. Pausing keeps the
+On your saved plan, open **Discord or Slack alerts** and paste an incoming webhook URL. In Discord, it is
+in the channel's **Integrations** settings. In Slack, create an app with **Incoming Webhooks** turned on
+and add it to a channel. Save it, then use **Send test message** to test the saved destination. Enable alerts and **Check every day** to receive changes from the daily job. Pausing keeps the
 webhook for later. Removing clears it and keeps alerts off. Test messages work with alerts paused.
 
 ### Optional team destination
