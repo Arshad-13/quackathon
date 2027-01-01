@@ -5,7 +5,6 @@
 <p align="center">
   <a href="https://factlock.vercel.app">Live application</a> ·
   <a href="https://drive.google.com/file/d/1VwZYX9quZ6Ww8vfkXnzpiCKmMKIW2okk/view?usp=drive_link">Demo video</a> ·
-  <a href="docs/DEMO.md">Demo script</a>
 </p>
 
 <p align="center">
