@@ -3,6 +3,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { createAuthHandler } from "../../src/accounts/auth-handler.ts";
 import { createCronHandler } from "../../src/accounts/cron.ts";
 import { discordNotifications } from "../../src/accounts/discord.ts";
+import { discordCredentials } from "../../src/accounts/discord-credentials.ts";
 import { createAccountHandlers } from "../../src/accounts/handlers.ts";
 import * as store from "../../src/accounts/store.ts";
 import { checkers } from "../../src/checkers/index.ts";
@@ -356,6 +357,111 @@ async function watchedPlans(count: number) {
 
 const daily = (handle: (request: Request) => Promise<Response>) =>
   handle(request("GET", "/api/cron/daily", undefined, undefined, { authorization: "Bearer s" })).then(json);
+
+const key = "a4".repeat(32);
+const hook = (id: string) => `https://discord.com/api/webhooks/123456789012345678/${id}-token`;
+
+test("only owners can configure, replace, pause, test or remove a personal Discord webhook", async () => {
+  const { id: userId, cookie } = await user("owner");
+  const other = (await user("other")).cookie;
+  const sent: { url: string; title: string }[] = [];
+  const handlers = createAccountHandlers({
+    services: () => test_.services, check: async () => assert.fail(),
+    env: { ...env, FACTLOCK_DISCORD_ENCRYPTION_KEY: key },
+    discordFetch: async (url, init) => {
+      sent.push({ url: String(url), title: JSON.parse(String(init?.body)).embeds[0].title });
+      return new Response(null, { status: String(url).includes("replacement") ? 502 : 204 });
+    },
+  });
+  const id = await save(api(), cookie);
+  const path = `/api/plans/${id}/discord`;
+  const set = { enabled: true, webhookUrl: hook("original") };
+  const action = (method: string, who?: string, body?: unknown) =>
+    handlers.discord(request(method, path, who, body), id);
+  assert.equal((await action("GET")).status, 401);
+  for (const method of ["GET", "PATCH", "POST", "DELETE"])
+    assert.equal((await action(method, other, method === "PATCH" ? set : undefined)).status, 404);
+  const wrongOrigin = request("PATCH", path, cookie, set, { origin: "https://other.example" });
+  assert.equal((await handlers.discord(wrongOrigin, id)).status, 403);
+  assert.equal((await action("PATCH", cookie, { ...set, webhookUrl: "https://example.test/api/webhooks/123/secret" })).status, 400);
+  assert.equal((await action("PATCH", cookie, { enabled: true })).status, 409);
+  assert.deepEqual(await json(await action("PATCH", cookie, set)),
+    { available: true, configured: true, enabled: true, ready: true });
+  const saved = await store.readDiscord(test_.db, userId, id);
+  assert.match(saved?.webhook ?? "", /^v1\./);
+  assert.doesNotMatch(saved?.webhook ?? "", /original-token|discord\.com/);
+  assert.doesNotMatch(await (await action("GET", cookie)).text(), /original-token|v1\./);
+  assert.equal((await action("POST", cookie)).status, 200);
+  assert.deepEqual(sent, [{ url: hook("original") + "?wait=true", title: "[TEST] Discord connection" }]);
+  assert.equal((await json(await action("PATCH", cookie, { enabled: false }))).enabled, false);
+  assert.equal((await store.readDiscord(test_.db, userId, id))?.webhook, saved?.webhook);
+  assert.equal((await json(await action("PATCH", cookie, { enabled: true }))).enabled, true);
+  assert.equal((await action("PATCH", cookie, { ...set, webhookUrl: hook("replacement") })).status, 200);
+  const failure = await action("POST", cookie);
+  assert.equal(failure.status, 502);
+  assert.doesNotMatch(await failure.text(), /replacement-token/);
+  assert.equal(sent[1].url, hook("replacement") + "?wait=true");
+  assert.deepEqual(await json(await action("DELETE", cookie)),
+    { available: true, configured: false, enabled: false, ready: false });
+  assert.deepEqual(await store.readDiscord(test_.db, userId, id), { enabled: false, webhook: null });
+  assert.equal((await action("POST", cookie)).status, 409);
+});
+
+test("daily jobs isolate personal destinations and reserve one send, with a team-only fallback", async () => {
+  const credentials = discordCredentials(key)!;
+  const active: string[] = [];
+  const team: string[] = [];
+  async function add(name: string, destination?: string) {
+    const { id: owner, cookie } = await user(name);
+    const handlers = api();
+    const id = await save(handlers, cookie, named(name));
+    await patch(handlers, cookie, id, { watched: true });
+    if (destination)
+      await store.writeDiscord(test_.db, owner, id, true, credentials.seal(new URL(destination), owner, id));
+    return { id, owner };
+  }
+  const one = await add("One", hook("one"));
+  await add("Two", hook("two"));
+  const fallback = await add("Team");
+  const paused = await add("Paused", hook("paused"));
+  const removed = await add("Removed", hook("removed"));
+  const unreadable = await add("Unreadable");
+  await add("Unapproved");
+  const ciphertext = (await store.readDiscord(test_.db, one.owner, one.id))!.webhook;
+  await store.writeDiscord(test_.db, unreadable.owner, unreadable.id, true, ciphertext);
+  await store.writeDiscord(test_.db, paused.owner, paused.id, false);
+  await store.writeDiscord(test_.db, removed.owner, removed.id, false, null);
+  let broken = false;
+  const job = createCronHandler({
+    secret: () => "s", services: () => test_.services,
+    run: async (input) => {
+      const value = report(input);
+      if (broken) value.results[0].status = "broken";
+      return value;
+    },
+    personalDiscord: { credentials, send: async (url, init) => {
+      active.push(`${JSON.parse(String(init?.body)).embeds[0].title}: ${url}`);
+      return new Response(null, { status: 204 });
+    } },
+    discord: discordNotifications({
+      FACTLOCK_DISCORD_WEBHOOK_URL: hook("team"),
+      FACTLOCK_DISCORD_PLAN_IDS: [fallback.id, one.id, unreadable.id, paused.id, removed.id].join(","),
+    }, undefined, async (_url, init) => {
+      team.push(JSON.parse(String(init?.body)).embeds[0].title);
+      return new Response(null, { status: 204 });
+    }),
+  });
+  assert.equal((await daily(job)).checked, 7);
+  assert.deepEqual(active, []);
+  assert.deepEqual(team, []);
+  await test_.db.query("update saved_plan set claimed_at = now() - interval '1 day'");
+  broken = true;
+  const runs = await Promise.all([daily(job), daily(job)]);
+  assert.equal(runs[0].checked + runs[1].checked, 7);
+  assert.deepEqual(active.sort(), [`One: ${hook("one")}?wait=true`, `Two: ${hook("two")}?wait=true`]);
+  assert.deepEqual(team, ["Team"]);
+  assert.equal((await test_.db.query("select * from plan_check where discord_attempted_at is not null")).rows.length, 3);
+});
 
 test("daily Discord delivery is allowlisted, follows stored history, and leaves failures in history", async (t) => {
   const [approved] = await watchedPlans(2);

@@ -1,12 +1,27 @@
 ﻿import assert from "node:assert/strict";
 import { test } from "node:test";
 import { discordNotifications, discordSummary, discordWebhook } from "../../src/accounts/discord.ts";
+import { discordCredentials } from "../../src/accounts/discord-credentials.ts";
 import type { Status } from "../../src/types.ts";
 import { plan, report } from "./helpers.ts";
 
 const id = "12345678-1234-1234-1234-123456789abc";
 const webhook = "https://discord.com/api/webhooks/123456789012345678/test-token";
 const config = { FACTLOCK_DISCORD_WEBHOOK_URL: webhook, FACTLOCK_DISCORD_PLAN_IDS: ` , ${id.toUpperCase()}, invalid ` };
+
+test("encrypted webhooks are randomized and bound to their owner and plan", () => {
+  assert.equal(discordCredentials("not-a-key"), undefined);
+  const credentials = discordCredentials("01".repeat(32))!;
+  const sealed = credentials.seal(new URL(webhook), "owner", id);
+  assert.notEqual(credentials.seal(new URL(webhook), "owner", id), sealed);
+  assert.equal(credentials.open(sealed, "owner", id.toUpperCase()), webhook);
+  assert.equal(credentials.open(sealed, "other", id), undefined);
+  assert.equal(credentials.open(sealed, "owner", "other-plan"), undefined);
+  assert.equal(discordCredentials("02".repeat(32))?.open(sealed, "owner", id), undefined);
+  const value = Buffer.from(sealed.slice(3), "base64url");
+  value[28] ^= 1;
+  assert.equal(credentials.open("v1." + value.toString("base64url"), "owner", id), undefined);
+});
 
 function result(status: Status, actual?: number) {
   const output = report(plan);

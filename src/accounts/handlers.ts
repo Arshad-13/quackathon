@@ -1,7 +1,10 @@
 import { validatePlan } from "../plan/validate.ts";
+import { rateLimit } from "../server/check-limits.ts";
 import { acceptsJson, readJson, requestPolicy, RequestProblem } from "../server/check-request.ts";
 import type { Plan } from "../types.ts";
 import { answer, FAILED, OFF, privateHeaders, refuse, safely } from "./http.ts";
+import { discordConnectionTest, discordUrl, discordWebhook } from "./discord.ts";
+import { describeDiscord, discordCredentials } from "./discord-credentials.ts";
 import type { Services } from "./services.ts";
 import * as store from "./store.ts";
 import { MAX_PLANS, MAX_WATCHED, type Account, type PlanChange, type PlanList } from "./types.ts";
@@ -11,6 +14,7 @@ export type Dependencies = {
   /** The same handler as /api/check, so that limits and cache are shared. */
   check: (request: Request, options: { fresh: boolean }) => Promise<Response>;
   env?: Parameters<typeof requestPolicy>[0];
+  discordFetch?: typeof fetch;
 };
 
 type Signed = Services & { userId: string };
@@ -22,8 +26,10 @@ const CHANGED_ELSEWHERE = "This plan was changed somewhere else. Open it again b
 // The largest number the database column holds.
 const MAX_REVISION = 2 ** 31 - 1;
 
-export function createAccountHandlers({ services, check, env = process.env }: Dependencies) {
+export function createAccountHandlers({ services, check, env = process.env, discordFetch = fetch }: Dependencies) {
   const policy = requestPolicy(env);
+  const credentials = discordCredentials(env.FACTLOCK_DISCORD_ENCRYPTION_KEY);
+  const admitDiscordTest = rateLimit(30, 3, () => performance.now());
 
   /** Runs `work` only for a signed-in user, and for changes only when they come from our own site. */
   function signedIn(request: Request, work: (signed: Signed) => Promise<Response>) {
@@ -98,6 +104,36 @@ export function createAccountHandlers({ services, check, env = process.env }: De
       onePlan(request, id, async ({ db, userId }) => {
         if (!(await store.removePlan(db, userId, id))) return refuse(404, NOT_FOUND);
         return new Response(null, { status: 204, headers: privateHeaders });
+      }),
+
+    discord: (request: Request, id: string) =>
+      onePlan(request, id, async ({ db, userId }) => {
+        const stored = await store.readDiscord(db, userId, id);
+        if (!stored) return refuse(404, NOT_FOUND);
+        const describe = (settings: store.StoredDiscord) => answer(describeDiscord(settings, credentials, userId, id));
+        if (request.method === "GET") return describe(stored);
+        if (request.method === "DELETE") {
+          const removed = await store.writeDiscord(db, userId, id, false, null);
+          return removed ? describe(removed) : refuse(404, NOT_FOUND);
+        }
+        if (!credentials) return refuse(503, "Personal Discord alerts are unavailable on this site");
+        if (request.method === "POST") {
+          const deliver = discordWebhook(credentials.open(stored.webhook, userId, id), discordFetch);
+          if (!deliver) return refuse(409, "Save a working webhook before sending a test");
+          const retry = admitDiscordTest(userId);
+          if (retry) return refuse(429, "Too many Discord tests. Try again shortly.", { "Retry-After": String(retry) });
+          return await deliver(discordConnectionTest()) ? answer({ sent: true })
+            : refuse(502, "Discord did not confirm delivery. Check the webhook in your Discord channel.");
+        }
+        const { enabled, webhookUrl } = await readBody(request);
+        if (typeof enabled !== "boolean") return refuse(400, "Choose whether Discord alerts are enabled");
+        const destination = typeof webhookUrl === "string" ? discordUrl(webhookUrl) : undefined;
+        if (webhookUrl !== undefined && !destination) return refuse(400, "Enter a Discord incoming webhook URL");
+        if (enabled && !destination && !credentials.open(stored.webhook, userId, id))
+          return refuse(409, "Save a working webhook before enabling alerts");
+        const encrypted = destination && credentials.seal(destination, userId, id);
+        const updated = await store.writeDiscord(db, userId, id, enabled, encrypted);
+        return updated ? describe(updated) : refuse(409, "Discord settings changed. Reload the plan and try again.");
       }),
 
     check: (request: Request, id: string) =>

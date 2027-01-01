@@ -73,17 +73,34 @@ export function discordSummary(
 
 type Payload = NonNullable<ReturnType<typeof discordSummary>>;
 
-export function discordWebhook(raw: string | undefined, send = fetch) {
-  let url: URL;
+export function discordConnectionTest(): Payload {
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      author: { name: "FactLock" },
+      title: "[TEST] Discord connection",
+      description: "This is a test of your saved webhook. No plan checks were run.",
+      color: 0x237c52,
+      fields: [],
+      timestamp: new Date().toISOString(),
+    }],
+  };
+}
+
+export function discordUrl(raw: string | undefined): URL | undefined {
   try {
-    if (!raw) return;
-    url = new URL(raw.trim());
+    if (!raw || raw.length > 512) return;
+    const url = new URL(raw.trim());
     if (url.origin !== "https://discord.com" || url.username || url.password || url.search || url.hash ||
         !/^\/api\/(?:v10\/)?webhooks\/\d{17,20}\/[\w-]+$/.test(url.pathname)) return;
-    url.searchParams.set("wait", "true");
-  } catch {
-    return;
-  }
+    return url;
+  } catch {}
+}
+
+export function discordWebhook(raw: string | undefined, send = fetch) {
+  const url = discordUrl(raw);
+  if (!url) return;
+  url.searchParams.set("wait", "true");
   const token = url.pathname.split("/").at(-1)!;
   return async (payload: Payload): Promise<boolean> => {
     try {

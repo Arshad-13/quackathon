@@ -14,6 +14,9 @@ create table if not exists saved_plan (
 );
 create index if not exists saved_plan_user on saved_plan (user_id);
 create index if not exists saved_plan_watched on saved_plan (claimed_at nulls first) where watched;
+-- NULL enabled means the owner has never overridden the optional team destination.
+alter table saved_plan add column if not exists discord_enabled boolean;
+alter table saved_plan add column if not exists discord_webhook text;
 
 create table if not exists plan_check (
   id uuid primary key default gen_random_uuid(),
