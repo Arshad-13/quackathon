@@ -57,13 +57,13 @@ The migration adds `discord_enabled` and `discord_webhook` to `saved_plan`. Use 
 for development. The normal production build runs the account migration when a database URL is set.
 
 On your saved plan, open **Discord alerts** and paste the incoming webhook URL from your Discord
-channel's **Integrations** settings. Save it, then use **Send Test Notification** to test the saved
+channel's **Integrations** settings. Save it, then use **Send test message** to test the saved
 destination. Enable alerts and **Check every day** to receive changes from the daily job. Pausing keeps the
 webhook for later. Removing clears it and keeps alerts off. Test messages work with alerts paused.
 
 ### Optional team destination
 
-Open an approved saved plan and copy its ID from `/plans/<id>`. Turn on **Watch** for the plan.
+Open an approved saved plan and copy its ID from `/plans/<id>`. Turn on **Check every day** for the plan.
 Set `FACTLOCK_DISCORD_PLAN_IDS` to the approved IDs separated by commas. Set
 `FACTLOCK_DISCORD_WEBHOOK_URL` to the incoming webhook URL for the target Discord channel.
 Keep both variables server-side and set them in the deployment environment used by the daily job.

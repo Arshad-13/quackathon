@@ -1,4 +1,4 @@
-﻿import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { discordUrl } from "./discord.ts";
 import type { StoredDiscord } from "./store.ts";
 import type { DiscordSettings } from "./types.ts";

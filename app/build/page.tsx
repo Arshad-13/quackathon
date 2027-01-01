@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Download, Upload, ArrowUpRight, Trash2, X, Pencil } from "lucide-react";
+import { Plus, Download, Upload, ArrowUpRight, Trash2, X, Pencil, ClipboardPaste } from "lucide-react";
 import type { Assumption, AssumptionType, Plan, PlanPart } from "../../src/types.ts";
 import { samplePlan } from "../../src/samples/plan.ts";
 import { loadPlan, savePlan } from "../../src/plan/store.ts";
@@ -13,6 +13,7 @@ import { Connections } from "../components/Connections";
 import { DRAFT_KEY, forgetReport } from "../components/results/check.ts";
 import { CheckIcon } from "../components/checks";
 import { AssumptionEditor, Picker } from "../components/builder/AssumptionEditor";
+import { ParsePlan } from "../components/builder/ParsePlan";
 import { SavePlan } from "../components/account/SavePlan";
 import { UNLINK_EVENT, draftSession, takeOver, type SavedLink } from "../components/account/draft.ts";
 import s from "../components/builder/builder.module.css";
@@ -20,6 +21,7 @@ import s from "../components/builder/builder.module.css";
 const fresh: Plan = { version: 1, name: "Untitled plan", assumptions: [], parts: [] };
 type Panel =
   | { kind: "choose" }
+  | { kind: "parse" }
   | { kind: "edit"; type: AssumptionType; old?: Assumption }
   | { kind: "part"; part: PlanPart }
   | { kind: "replace"; next: Plan; link?: SavedLink };
@@ -56,7 +58,8 @@ export default function Builder() {
   const [dragging, setDragging] = useState(false),
     [saved, setSaved] = useState(false),
     [link, setLink] = useState<SavedLink>(),
-    [elsewhere, setElsewhere] = useState(false);
+    [elsewhere, setElsewhere] = useState(false),
+    [canParse, setCanParse] = useState(false);
   // This tab's own draft and link. Storage is only touched once the page is in the browser.
   const [session] = useState(() =>
     draftSession({
@@ -117,6 +120,12 @@ export default function Builder() {
       setError("Could not restore the saved draft.");
     }
   }
+  useEffect(() => {
+    fetch("/api/parse-plan")
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((data) => setCanParse(data?.enabled === true))
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     function changed(e: StorageEvent) {
       if (e.key !== DRAFT_KEY && e.key !== null) return;
@@ -290,6 +299,11 @@ export default function Builder() {
         <span className="label">Plan builder {saved && " / Saved locally"}</span>
         <div className="actions">
           <button onClick={() => replace(fresh)}>New plan</button>
+          {canParse && (
+            <button onClick={() => setPanel({ kind: "parse" })}>
+              <ClipboardPaste /> Paste written plan
+            </button>
+          )}
           <button id="import" onClick={() => file.current?.click()}>
             <Upload /> Import
           </button>
@@ -412,6 +426,7 @@ export default function Builder() {
         <button className={s.close} aria-label="Close" onClick={() => setPanel(undefined)}>
           <X />
         </button>
+        {panel?.kind === "parse" && <ParsePlan accept={(next) => replace(next)} />}
         {panel?.kind === "choose" && <Picker choose={(type) => setPanel({ kind: "edit", type })} />}
         {panel?.kind === "edit" && <AssumptionEditor old={panel.old} type={panel.type} save={save} />}
         {panel?.kind === "replace" && (

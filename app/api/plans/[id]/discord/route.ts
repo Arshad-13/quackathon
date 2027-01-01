@@ -1,4 +1,4 @@
-﻿import { accountHandlers } from "../../../../../src/accounts/routes.ts";
+import { accountHandlers } from "../../../../../src/accounts/routes.ts";
 
 export const runtime = "nodejs";
 
